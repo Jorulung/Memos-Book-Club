@@ -72,11 +72,11 @@ func (s *Server) writeList(ctx context.Context, user *store.User, token string) 
 		if name == "" {
 			name = "memos/" + m.MemoID // the create reply may have been lost
 		}
-		remote, err := s.memos.GetMemo(ctx, token, name)
+		remote, err := s.memosFor(user).GetMemo(ctx, token, name)
 		switch {
 		case err == nil:
 			if !sameList(remote.Content, content) {
-				if err := s.memos.UpdateMemo(ctx, token, name, content); err != nil {
+				if err := s.memosFor(user).UpdateMemo(ctx, token, name, content); err != nil {
 					return err
 				}
 			}
@@ -97,7 +97,7 @@ func (s *Server) writeList(ctx context.Context, user *store.User, token string) 
 			return err
 		}
 	}
-	created, err := s.memos.CreateMemo(ctx, token, m.MemoID, content, user.Visibility, user.Space)
+	created, err := s.memosFor(user).CreateMemo(ctx, token, m.MemoID, content, user.Visibility, user.Space)
 	if err != nil {
 		return err
 	}

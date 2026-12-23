@@ -3,10 +3,12 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"memos-book-club/internal/config"
 	"memos-book-club/internal/memos"
 	"memos-book-club/internal/store"
 )
@@ -19,10 +21,40 @@ var loginNotices = []struct{ key, value, msg string }{
 	{"disconnected", "warn", "Disconnected, but Memos did not confirm the token was revoked. Delete it in Memos settings."},
 }
 
+const serverCookie = "memos_server"
+
+// loginServer reads the server field. An empty message means it is usable.
+func (s *Server) loginServer(r *http.Request) (string, string) {
+	server, err := config.NormalizeServerURL(r.PostFormValue("server"))
+	if err != nil {
+		return "", "Enter your Memos server address, such as https://memos.example.com."
+	}
+	if !s.cfg.ServerAllowed(server) {
+		return "", "That Memos server is not allowed here."
+	}
+	return server, ""
+}
+
+// rememberServer pre-fills the field next time.
+func (s *Server) rememberServer(w http.ResponseWriter, r *http.Request, server string) {
+	http.SetCookie(w, &http.Cookie{Name: serverCookie, Value: url.QueryEscape(server), Path: "/",
+		MaxAge: 365 * 24 * 3600, HttpOnly: true, Secure: s.secure(r), SameSite: http.SameSiteLaxMode})
+}
+
 func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, msg string, isError bool) {
+	server := r.PostFormValue("server")
+	if server == "" {
+		if c, err := r.Cookie(serverCookie); err == nil {
+			server, _ = url.QueryUnescape(c.Value)
+		}
+	}
+	if server == "" {
+		server = s.cfg.MemosURL
+	}
 	s.renderStatus(w, r, status, "login", pageData{
 		Title: "Sign in",
 		Data: map[string]any{
+			"Server":     server,
 			"Flash":      msg,
 			"FlashError": isError,
 			"Warning":    s.plainHTTPWarning(r),
@@ -63,20 +95,30 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		s.renderLogin(w, r, http.StatusOK, "Please enter a username and password.", true)
 		return
 	}
+	server, problem := s.loginServer(r)
+	if problem != "" {
+		s.renderLogin(w, r, http.StatusOK, problem, true)
+		return
+	}
+	mc, err := memos.NewClient(server, nil)
+	if err != nil {
+		s.renderLogin(w, r, http.StatusOK, "That server address is not valid.", true)
+		return
+	}
 
 	// Rate limit (global backstop first).
 	if !s.passwordLimiter.ReserveGlobal() {
 		s.tooMany(w, r, time.Minute)
 		return
 	}
-	key := strings.ToLower(username)
+	key := server + " " + strings.ToLower(username)
 	if !s.passwordLimiter.ReserveUser(key) {
 		s.tooMany(w, r, s.passwordLimiter.RetryAfter(key))
 		return
 	}
 
 	// Authenticate against Memos.
-	userRes, accessTok, err := s.memos.SignIn(r.Context(), username, password)
+	userRes, accessTok, err := mc.SignIn(r.Context(), username, password)
 	if errors.Is(err, memos.ErrUnauthorized) {
 		// Never reveal whether the username exists. The reservation stays.
 		s.renderLogin(w, r, http.StatusOK,
@@ -94,7 +136,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	s.passwordLimiter.ClearUser(key)
 
 	// Find or create the local user.
-	localUser, err := s.store.UpsertUser(r.Context(), userRes.Name)
+	localUser, err := s.store.UpsertUser(r.Context(), server, userRes.Name)
 	if err != nil {
 		s.logger.Error("upsert user", "err", err)
 		s.renderError(w, r, http.StatusInternalServerError, "Could not sign in.")
@@ -105,13 +147,13 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	tokenOK := false
 	if localUser.HasToken() {
 		if tok, err := s.getToken(r.Context(), localUser); err == nil {
-			if me, err := s.memos.Me(r.Context(), tok); err == nil && me.Name == userRes.Name {
+			if me, err := mc.Me(r.Context(), tok); err == nil && me.Name == userRes.Name {
 				tokenOK = true
 			}
 		}
 	}
 	if !tokenOK {
-		pat, err := s.memos.CreatePAT(r.Context(), accessTok, userRes.Name, "Memos Book Club")
+		pat, err := mc.CreatePAT(r.Context(), accessTok, userRes.Name, "Memos Book Club")
 		if err != nil {
 			s.logger.Error("create PAT", "err", err)
 			s.renderError(w, r, http.StatusBadGateway, "Could not create access token.")
@@ -135,6 +177,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusInternalServerError, "Could not create session.")
 		return
 	}
+	s.rememberServer(w, r, server)
 	s.handleLoginResult(w, r, localUser)
 }
 
@@ -148,12 +191,22 @@ func (s *Server) handleLoginToken(w http.ResponseWriter, r *http.Request) {
 		s.renderLogin(w, r, http.StatusOK, "Please paste a personal access token.", true)
 		return
 	}
+	server, problem := s.loginServer(r)
+	if problem != "" {
+		s.renderLogin(w, r, http.StatusOK, problem, true)
+		return
+	}
+	mc, err := memos.NewClient(server, nil)
+	if err != nil {
+		s.renderLogin(w, r, http.StatusOK, "That server address is not valid.", true)
+		return
+	}
 	if !s.tokenLimiter.ReserveGlobal() {
 		s.tooMany(w, r, time.Minute)
 		return
 	}
 
-	me, err := s.memos.Me(r.Context(), token)
+	me, err := mc.Me(r.Context(), token)
 	if errors.Is(err, memos.ErrUnauthorized) {
 		s.renderLogin(w, r, http.StatusOK, "That token is not valid.", true)
 		return
@@ -164,7 +217,7 @@ func (s *Server) handleLoginToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	localUser, err := s.store.UpsertUser(r.Context(), me.Name)
+	localUser, err := s.store.UpsertUser(r.Context(), server, me.Name)
 	if err != nil {
 		s.logger.Error("upsert user", "err", err)
 		s.renderError(w, r, http.StatusInternalServerError, "Could not sign in.")
@@ -173,7 +226,7 @@ func (s *Server) handleLoginToken(w http.ResponseWriter, r *http.Request) {
 	// Do not orphan a token this app created earlier.
 	if localUser.AppCreatedToken && localUser.TokenName != "" {
 		if old, err := s.getToken(r.Context(), localUser); err == nil && old != token {
-			if err := s.memos.RevokePAT(r.Context(), token, localUser.TokenName); err != nil {
+			if err := mc.RevokePAT(r.Context(), token, localUser.TokenName); err != nil {
 				s.logger.Warn("could not revoke replaced token", "user_id", localUser.ID)
 			}
 		}
@@ -194,14 +247,15 @@ func (s *Server) handleLoginToken(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusInternalServerError, "Could not create session.")
 		return
 	}
+	s.rememberServer(w, r, server)
 	s.handleLoginResult(w, r, localUser)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if cookie, err := r.Cookie(s.cookieName()); err == nil && cookie.Value != "" {
+	if cookie, err := r.Cookie(s.cookieName(r)); err == nil && cookie.Value != "" {
 		_ = s.store.DeleteSession(r.Context(), hashSessionToken(cookie.Value))
 	}
-	s.setSessionCookie(w, "", -1)
+	s.setSessionCookie(w, r, "", -1)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
@@ -214,7 +268,7 @@ func (s *Server) handleDisconnect(w http.ResponseWriter, r *http.Request) {
 		result = "1"
 		tok, err := s.getToken(r.Context(), user)
 		if err == nil {
-			err = s.memos.RevokePAT(r.Context(), tok, user.TokenName)
+			err = s.memosFor(user).RevokePAT(r.Context(), tok, user.TokenName)
 		}
 		if err != nil {
 			result = "warn"
@@ -227,7 +281,7 @@ func (s *Server) handleDisconnect(w http.ResponseWriter, r *http.Request) {
 	}
 	// End all sessions for this user (Disconnect is a stronger action than logout).
 	_ = s.store.DeleteSessionsForUser(r.Context(), user.ID)
-	s.setSessionCookie(w, "", -1)
+	s.setSessionCookie(w, r, "", -1)
 	http.Redirect(w, r, "/login?disconnected="+result, http.StatusSeeOther)
 }
 
@@ -255,7 +309,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 // spaceTitle shows the space's name when Memos answers, else its resource ID.
 func (s *Server) spaceTitle(r *http.Request, user *store.User) string {
 	if tok, err := s.getToken(r.Context(), user); err == nil {
-		if sp, err := s.memos.GetSpace(r.Context(), tok, user.Space); err == nil {
+		if sp, err := s.memosFor(user).GetSpace(r.Context(), tok, user.Space); err == nil {
 			return sp.Title
 		}
 	}

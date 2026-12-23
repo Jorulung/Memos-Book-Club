@@ -7,11 +7,12 @@ services:
     ports:
       - "8080:8080"
     environment:
-      MEMOS_URL: ${MEMOS_URL:-http://memos:5230}
+      MEMOS_URL: ${MEMOS_URL:-}
+      ALLOWED_MEMOS_URLS: ${ALLOWED_MEMOS_URLS:-}
       MEMOS_PUBLIC_URL: ${MEMOS_PUBLIC_URL:-}
-      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+      SECRET_KEY: ${SECRET_KEY:-}
       DATA_DIR: /app/data
-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      COOKIE_SECURE: ${COOKIE_SECURE:-}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
       GOOGLE_BOOKS_KEY: ${GOOGLE_BOOKS_KEY:-}
     volumes:

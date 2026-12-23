@@ -52,7 +52,7 @@ func (s *Server) handleAddPage(w http.ResponseWriter, r *http.Request) {
 	d := addData{Query: strings.TrimSpace(r.URL.Query().Get("q"))}
 	if d.Query != "" && len(d.Query) <= 200 {
 		var err error
-		if d.Results, err = s.lookup.Search(r.Context(), d.Query); err != nil {
+		if d.Results, err = s.lookup.Search(s.lookupCtx(r), d.Query); err != nil {
 			d.Error = "Lookup is unavailable. Enter the book below."
 		} else if len(d.Results) == 0 {
 			d.Error = "Nothing found. Enter the book below."
@@ -363,11 +363,11 @@ func (s *Server) handleBookDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.FormValue("delete_memo") != "" && b.MemoName != "" {
-		token, _, ok := s.userToken(w, r)
+		token, user, ok := s.userToken(w, r)
 		if !ok {
 			return
 		}
-		if err := s.memos.DeleteMemo(r.Context(), token, b.MemoName); err != nil && statusOf(err) != http.StatusNotFound {
+		if err := s.memosFor(user).DeleteMemo(r.Context(), token, b.MemoName); err != nil && statusOf(err) != http.StatusNotFound {
 			s.renderError(w, r, 502, "Memos did not delete the memo, so the book was kept. Try again.")
 			return
 		}
@@ -502,7 +502,7 @@ func (s *Server) handleWant(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{"Q": q, "Search": search, "Added": s.addedTitle(r), "Back": "/want"}
 	if search != "" && len(search) <= 200 {
 		data["Back"] = backTo(r.URL.RequestURI())
-		found, err := s.lookup.Search(r.Context(), search)
+		found, err := s.lookup.Search(s.lookupCtx(r), search)
 		if isbn, ok := books.CleanISBN(search); ok {
 			// A book you have is shown even if the lookup fails.
 			if i := slices.IndexFunc(all, func(b books.Book) bool { return b.ISBN == isbn }); i >= 0 {

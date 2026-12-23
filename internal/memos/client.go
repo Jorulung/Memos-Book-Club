@@ -9,13 +9,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 )
 
-// Client talks to a Memos server. It holds MEMOS_URL from the server
-// configuration; per-user bearer tokens are passed per call.
+// Client talks to one Memos server; per-user bearer tokens are passed per call.
 type Client struct {
 	baseURL string
 	http    *http.Client
@@ -36,6 +37,29 @@ var (
 	ErrUnauthorized   = errors.New("memos unauthorized")
 )
 
+// transport is shared by all clients: the server address comes from the user,
+// so clients are built per call and must not each hold a connection pool.
+var transport = &http.Transport{
+	Proxy:               http.ProxyFromEnvironment,
+	DialContext:         (&net.Dialer{Timeout: 5 * time.Second, Control: refuseLinkLocal}).DialContext,
+	ForceAttemptHTTP2:   true,
+	MaxIdleConns:        20,
+	IdleConnTimeout:     30 * time.Second,
+	TLSHandshakeTimeout: 5 * time.Second,
+}
+
+// refuseLinkLocal blocks addresses such as cloud metadata services.
+func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return err
+	}
+	if a := ap.Addr().Unmap(); a.IsLinkLocalUnicast() || a.IsUnspecified() || a.IsMulticast() {
+		return errors.New("address not allowed")
+	}
+	return nil
+}
+
 func NewClient(baseURL string, _ []string) (*Client, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil {
@@ -45,27 +69,16 @@ func NewClient(baseURL string, _ []string) (*Client, error) {
 		return nil, fmt.Errorf("invalid scheme: %s", u.Scheme)
 	}
 
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
-	tr := &http.Transport{
-		Proxy:               http.ProxyFromEnvironment,
-		DialContext:         dialer.DialContext,
-		ForceAttemptHTTP2:   true,
-		MaxIdleConns:        20,
-		IdleConnTimeout:     30 * time.Second,
-		TLSHandshakeTimeout: 5 * time.Second,
-		// Memos is typically internal; TLS verification stays on (default).
-	}
-
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		http: &http.Client{
 			Timeout:       10 * time.Second,
-			Transport:     tr,
+			Transport:     transport,
 			CheckRedirect: sameOriginRedirect(u),
 		},
 		auth: &http.Client{
 			Timeout:   10 * time.Second,
-			Transport: tr,
+			Transport: transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},

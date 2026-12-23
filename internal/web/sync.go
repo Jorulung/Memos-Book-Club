@@ -77,7 +77,7 @@ func (s *Server) reconcile(ctx context.Context, user *store.User, token string, 
 	if name == "" {
 		name = "memos/" + b.MemoID
 	}
-	remote, err := s.memos.GetMemo(ctx, token, name)
+	remote, err := s.memosFor(user).GetMemo(ctx, token, name)
 	if statusOf(err) == http.StatusNotFound {
 		if b.MemoName != "" {
 			b.SyncState = "deleted in Memos"
@@ -88,7 +88,7 @@ func (s *Server) reconcile(ctx context.Context, user *store.User, token string, 
 			return nil, nil
 		}
 		content := books.Memo(*b)
-		m, err := s.memos.CreateMemo(ctx, token, b.MemoID, content, user.Visibility, user.Space)
+		m, err := s.memosFor(user).CreateMemo(ctx, token, b.MemoID, content, user.Visibility, user.Space)
 		if err != nil {
 			return nil, err
 		}
@@ -137,7 +137,7 @@ func (s *Server) reconcile(ctx context.Context, user *store.User, token string, 
 	content := remote.Content
 	if push {
 		content = books.Patch(content, merged)
-		if err := s.memos.UpdateMemo(ctx, token, name, content); err != nil {
+		if err := s.memosFor(user).UpdateMemo(ctx, token, name, content); err != nil {
 			return nil, err
 		}
 	}
@@ -184,8 +184,20 @@ func (s *Server) syncOne(ctx context.Context, userID, bookID int64) bool {
 	return true
 }
 
-// RunSync follows live updates, and also polls as a backup: every 5 minutes,
-// or every 30 for users whose live stream is up.
+// pollDue applies the user's background check interval. A live stream makes
+// checks less urgent, so then they are at least 30 minutes apart.
+func pollDue(minutes int, live bool, since time.Duration) bool {
+	if minutes <= 0 {
+		return false
+	}
+	if live {
+		minutes = max(minutes, 30)
+	}
+	return since >= time.Duration(minutes)*time.Minute
+}
+
+// RunSync follows live updates, and also polls as a backup, at each user's
+// chosen interval.
 func (s *Server) RunSync(ctx context.Context) {
 	go s.watch(ctx)
 	last := map[int64]time.Time{}
@@ -202,7 +214,12 @@ func (s *Server) RunSync(ctx context.Context) {
 			s.logger.Error("sync users", "err", err)
 		}
 		for _, id := range ids {
-			if _, live := s.live.Load(id); live && time.Since(last[id]) < 30*time.Minute {
+			u, err := s.store.GetUser(ctx, id)
+			if err != nil {
+				continue
+			}
+			_, live := s.live.Load(id)
+			if !pollDue(u.SyncMinutes, live, time.Since(last[id])) {
 				continue
 			}
 			last[id] = time.Now()

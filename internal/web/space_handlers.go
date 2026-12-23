@@ -16,7 +16,7 @@ func (s *Server) handleOnboardingSpacePage(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	spaces, err := s.memos.ListSpaces(r.Context(), tok)
+	spaces, err := s.memosFor(user).ListSpaces(r.Context(), tok)
 	if err != nil {
 		s.handleMemosError(w, r, err)
 		return
@@ -49,7 +49,7 @@ func (s *Server) handleOnboardingSpacePost(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		// Accept only a space Memos says this user belongs to.
-		mine, err := s.memos.ListSpaces(r.Context(), tok)
+		mine, err := s.memosFor(user).ListSpaces(r.Context(), tok)
 		if err != nil {
 			s.handleMemosError(w, r, err)
 			return
@@ -79,7 +79,7 @@ func (s *Server) handleOnboardingSpacePost(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		// Reuse if a space with the same title already exists.
-		existing, err := s.memos.ListSpaces(r.Context(), tok)
+		existing, err := s.memosFor(user).ListSpaces(r.Context(), tok)
 		if err != nil {
 			s.handleMemosError(w, r, err)
 			return
@@ -95,7 +95,7 @@ func (s *Server) handleOnboardingSpacePost(w http.ResponseWriter, r *http.Reques
 				return
 			}
 		}
-		sp, err := s.memos.CreateSpace(r.Context(), tok, title, desc)
+		sp, err := s.memosFor(user).CreateSpace(r.Context(), tok, title, desc)
 		if err != nil {
 			s.handleMemosError(w, r, err)
 			return
@@ -156,7 +156,7 @@ func (s *Server) handleSpacesList(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	spaces, err := s.memos.ListSpaces(r.Context(), tok)
+	spaces, err := s.memosFor(user).ListSpaces(r.Context(), tok)
 	if err != nil {
 		s.handleMemosError(w, r, err)
 		return
@@ -189,12 +189,12 @@ func (s *Server) handleSpaceDetail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sp, err := s.memos.GetSpace(r.Context(), tok, name)
+	sp, err := s.memosFor(user).GetSpace(r.Context(), tok, name)
 	if err != nil {
 		s.handleMemosError(w, r, err)
 		return
 	}
-	members, err := s.memos.ListMembers(r.Context(), tok, name)
+	members, err := s.memosFor(user).ListMembers(r.Context(), tok, name)
 	if errors.Is(err, memos.ErrUnauthorized) {
 		s.handleMemosError(w, r, err)
 		return
@@ -212,7 +212,7 @@ func (s *Server) handleSpaceDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSpaceUpdate(w http.ResponseWriter, r *http.Request) {
-	tok, _, ok := s.userToken(w, r)
+	tok, user, ok := s.userToken(w, r)
 	if !ok {
 		return
 	}
@@ -226,7 +226,7 @@ func (s *Server) handleSpaceUpdate(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusBadRequest, "Title is required; title and description have length limits.")
 		return
 	}
-	if _, err := s.memos.PatchSpace(r.Context(), tok, name, title, desc); err != nil {
+	if _, err := s.memosFor(user).PatchSpace(r.Context(), tok, name, title, desc); err != nil {
 		s.handleMemosError(w, r, err)
 		return
 	}
@@ -243,7 +243,7 @@ func (s *Server) handleSpaceSelect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// GetSpace succeeds only for members.
-	if _, err := s.memos.GetSpace(r.Context(), tok, name); err != nil {
+	if _, err := s.memosFor(user).GetSpace(r.Context(), tok, name); err != nil {
 		s.handleMemosError(w, r, err)
 		return
 	}

@@ -49,7 +49,7 @@ func TestUserCRUD(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
 
-	u, err := st.UpsertUser(ctx, "users/1")
+	u, err := st.UpsertUser(ctx, "http://memos", "users/1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestUserCRUD(t *testing.T) {
 		t.Errorf("memos_user = %q", u.MemosUser)
 	}
 	// Upserting the same memos_user is idempotent.
-	u2, err := st.UpsertUser(ctx, "users/1")
+	u2, err := st.UpsertUser(ctx, "http://memos", "users/1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestSessionLifecycle(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
 
-	u, err := st.UpsertUser(ctx, "users/1")
+	u, err := st.UpsertUser(ctx, "http://memos", "users/1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestSessionExpiry(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
 
-	u, _ := st.UpsertUser(ctx, "users/1")
+	u, _ := st.UpsertUser(ctx, "http://memos", "users/1")
 	const hash = "expired"
 	if err := st.CreateSession(ctx, hash, u.ID); err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestSessionAbsoluteCap(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
 
-	u, _ := st.UpsertUser(ctx, "users/1")
+	u, _ := st.UpsertUser(ctx, "http://memos", "users/1")
 	const hash = "old"
 	if err := st.CreateSession(ctx, hash, u.ID); err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestRotateSession(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
 
-	u, _ := st.UpsertUser(ctx, "users/1")
+	u, _ := st.UpsertUser(ctx, "http://memos", "users/1")
 	const oldHash, newHash = "old", "new"
 	if err := st.CreateSession(ctx, oldHash, u.ID); err != nil {
 		t.Fatal(err)

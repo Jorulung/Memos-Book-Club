@@ -1,0 +1,1998 @@
+diff --git a/.env.example b/.env.example
+index 16daf82..f3869c5 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,13 +1,16 @@
+-# Required
+-MEMOS_URL=http://memos:5230
+-# Generate with: openssl rand -base64 48
+-SECRET_KEY=
++# Nothing here is required.
+ 
+ # Optional: remove the # to change a default
++# Pre-fills the server field at sign-in. When upgrading, set this to the server
++# you used before, so existing accounts and books stay with you.
++# MEMOS_URL=http://memos:5230
++# Only let people sign in to these servers (comma-separated; MEMOS_URL is included)
++# ALLOWED_MEMOS_URLS=https://memos.example.com
+ # Also start the bundled Memos server
+ # COMPOSE_PROFILES=with-memos
+-# Set false only for local testing over plain HTTP
+-# COOKIE_SECURE=false
++# Leave empty to detect HTTPS; upgrading with a SECRET_KEY? Keep it.
++# SECRET_KEY=
++# COOKIE_SECURE=true
+ # TRUSTED_PROXY_CIDRS=172.16.0.0/12
+ # GOOGLE_BOOKS_KEY=
+ # Only when running without Docker
+diff --git a/AGENTS.md b/AGENTS.md
+index 0d44943..ae28cf1 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -45,16 +45,16 @@ docker compose --profile with-memos up -d    # bundled Memos
+ ## 5. Configuration
+ | Variable | Required | Meaning |
+ |---|---|---|
+-| `MEMOS_URL` | yes | Server-side only. Must be `http://` or `https://`, no userinfo. Bundled: `http://memos:5230` |
+-| `SECRET_KEY` | yes | **At least 32 random bytes.** Used only as HKDF input, never directly as a cipher key |
++| `MEMOS_URL` | no | Default for the sign-in server field. Must be `http://` or `https://`, no userinfo. Bundled: `http://memos:5230` |
++| `SECRET_KEY` | no, generated in `DATA_DIR/secret.key` | **At least 32 random bytes.** Used only as HKDF input, never directly as a cipher key |
+ | `DATA_DIR` | no | Default `/app/data`. Created `0700`; DB and covers inside are `0600` |
+-| `COOKIE_SECURE` | no | Default `true` |
++| `COOKIE_SECURE` | no | Default empty: detect HTTPS per request (`r.TLS` or `X-Forwarded-Proto`) |
+ | `MEMOS_PUBLIC_URL` | no | Browser address for "Open in Memos" links. Default `MEMOS_URL`. Must be `http(s)` |
+ | `TRUSTED_PROXY_CIDRS` | no | Comma-separated CIDRs allowed to set `X-Forwarded-Proto`. Default empty (trust nothing) |
+ | `GOOGLE_BOOKS_KEY` | no | Optional Google Books fallback key. Never logged, never sent to the browser |
+ 
+ Rules:
+-- `MEMOS_URL` and `MEMOS_PUBLIC_URL` are set only by the server owner, never from the browser. Reject `javascript:`, `data:`, and URLs with credentials.
++- Users enter their Memos server at sign-in; accounts are keyed on server and username. `ALLOWED_MEMOS_URLS` (optional) restricts the choice. Reject non-`http(s)` URLs, URLs with credentials and link-local addresses.
+ - Inside Docker, `localhost` means the container itself. Document this (`http://memos:5230` for bundled).
+ - If `COOKIE_SECURE=true` and the request is plain HTTP **and the proxy is not trusted**, show a clear banner explaining `COOKIE_SECURE=false` for local testing or to serve over HTTPS. Do not fail login silently.
+ - Trust `X-Forwarded-Proto` only when the peer is inside `TRUSTED_PROXY_CIDRS`.
+@@ -64,7 +64,7 @@ Rules:
+ 
+ ### 6.1 Login
+ - Sign in with Memos username and password, or paste a personal access token (needed for SSO users).
+-- After password sign-in, create a personal access token named `Book Tracker`. **Never store or log the password.** Send it only to `MEMOS_URL /api/auth/signin` over TLS; do not follow redirects on the auth call.
++- After password sign-in, create a personal access token named `Book Tracker`. **Never store or log the password.** Send it only to `/api/auth/signin` on the chosen server; do not follow redirects on the auth call.
+ - Reuse a working stored token instead of creating one at each login.
+ - Logout ends this device's session only. A separate "Disconnect Memos" action revokes the app's token and stops syncing. If the revoke call fails, clear the token locally anyway and warn.
+ - Sessions last 30 days, renewed on use, with an **absolute cap of 90 days**. Rotate the session ID on login and on any privilege change (session-fixation defence).
+@@ -195,7 +195,7 @@ Check https://usememos.com/docs/api/latest and the server's version before chang
+ - Default visibility is `SPACE` (space members). The user may choose `PRIVATE`, `PROTECTED` or `PUBLIC`.
+ - `SPACE` visibility requires the memo to be in a space, so require a space before syncing.
+ - Tell the user that space members can read their ratings and notes.
+-- The HTTP client must use TLS verification, a 10s timeout, and reject redirects to non-`MEMOS_URL` hosts.
++- The HTTP client must use TLS verification, a 10s timeout, and reject redirects to other hosts than the chosen server.
+ - Cap response bodies (5 MB). Never treat a non-2xx response or timeout as a deletion.
+ 
+ ## 9. Memo format
+diff --git a/README.md b/README.md
+index 1bfa05e..5aa27bf 100644
+--- a/README.md
++++ b/README.md
+@@ -48,13 +48,12 @@ imports memos written by the account it is signed in with.
+ git clone <this repository> memos-book-club
+ cd memos-book-club
+ cp .env.example .env
+-openssl rand -base64 48          # paste the result into SECRET_KEY in .env
+ ```
+ 
+ Then choose where Memos runs, by editing `.env`:
+ 
+-- **You already run Memos:** set `MEMOS_URL` to an address the app's container can reach.
+-  Inside Docker, `localhost` is the container itself.
++- **You already run Memos:** enter its address when you sign in. It must be reachable from the app's
++  container, where `localhost` is the container itself. `MEMOS_URL` pre-fills the field.
+ - **You want Memos started too:** remove the `#` from `COMPOSE_PROFILES=with-memos` and keep
+   `MEMOS_URL=http://memos:5230`.
+ 
+@@ -67,11 +66,15 @@ docker compose up -d --build
+ The app is on port 8080 and the bundled Memos on port 5230. If you started a new Memos, open it and
+ register your admin account right away, before anyone else can.
+ 
+-**Sign-in needs HTTPS by default.** Put the app behind a reverse proxy such as Caddy, or use Tailscale.
+-For a quick test over plain HTTP, set `COOKIE_SECURE=false` in `.env`.
++**Use HTTPS.** Put the app behind a reverse proxy such as Caddy, or use Tailscale. Plain HTTP works,
++but sends your password unencrypted. Set `COOKIE_SECURE=true` to require HTTPS.
+ 
+-Do not expose it to the internet unless you need to. Anyone with an account on your Memos server can
+-sign in to the app.
++Do not expose it to the internet unless you need to. Unless you set `ALLOWED_MEMOS_URLS`, anyone who
++can reach the app can sign in with any Memos server, and make the app connect to addresses on your
++network.
++
++**Upgrading:** back up the data volume, then set `MEMOS_URL` to the server you used before (the old
++bundled default was `http://memos:5230`) before the first start, so accounts and books carry over.
+ 
+ ## Install with Portainer
+ 
+@@ -79,13 +82,12 @@ This uses the published image, so there is nothing to build.
+ 
+ 1. In Portainer, choose **Stacks**, then **Add stack**, then **Web editor**.
+ 2. Paste in the contents of [`portainer-compose.yml`](portainer-compose.yml).
+-3. Under **Environment variables**, add `SECRET_KEY`: random text of at least 32 characters, such as
+-   the output of `openssl rand -base64 48`. Add `COOKIE_SECURE` = `false` only for testing over plain HTTP.
++3. No environment variables are required. If you already set `SECRET_KEY`, keep it.
+ 4. Deploy the stack. Memos is on port 5230: open it first and register your admin account.
+ 5. Open Book Club on port 8080.
+ 
+ The stack includes Memos. If you already run it, delete the `memos` service and the `memos-data` volume
+-from the file and add `MEMOS_URL` with your server's address. To update, use **Update the stack** with image re-pulling turned on.
++from the file and enter your server's address when you sign in. To update, use **Update the stack** with image re-pulling turned on.
+ 
+ ## First run
+ 
+@@ -106,10 +108,11 @@ Set these in `.env`.
+ 
+ | Name | Required | What it does |
+ | --- | --- | --- |
+-| `MEMOS_URL` | yes | Where the app reaches Memos |
+-| `SECRET_KEY` | yes | At least 32 characters; protects stored tokens and sessions |
++| `MEMOS_URL` | no | Pre-fills the server field. Required once when upgrading, to keep existing accounts |
++| `ALLOWED_MEMOS_URLS` | no | Comma-separated servers people may sign in to. Empty allows any |
++| `SECRET_KEY` | no | At least 32 characters. Empty: one is created in the data volume. Keep yours if you have one |
+ | `COMPOSE_PROFILES` | no | `with-memos` also starts Memos |
+-| `COOKIE_SECURE` | no | Default `true`. `false` only for testing over plain HTTP |
++| `COOKIE_SECURE` | no | Empty: detected from each request. `true` requires HTTPS |
+ | `TRUSTED_PROXY_CIDRS` | no | Your reverse proxy's address, so the app can tell that visitors use HTTPS |
+ | `GOOGLE_BOOKS_KEY` | no | API key for the Google Books fallback search |
+ 
+@@ -125,7 +128,8 @@ are not uploaded. Book memos include your notes, so anyone who can see the memo
+ ## Backups and updates
+ 
+ The `bookclub-data` volume holds encrypted Memos tokens, your library and your notes in plain text.
+-Keep backups private, and keep a copy of `SECRET_KEY`: if it changes, everyone has to sign in again.
++Keep backups private: unless you set `SECRET_KEY`, the backup holds `secret.key`, which unlocks the stored
++tokens. If you set it, keep a copy. If the key changes, everyone has to sign in again.
+ 
+ To back it up, stop the app and run:
+ 
+diff --git a/cmd/memos-book-club/main.go b/cmd/memos-book-club/main.go
+index 97537da..28bf049 100644
+--- a/cmd/memos-book-club/main.go
++++ b/cmd/memos-book-club/main.go
+@@ -15,7 +15,6 @@ import (
+ 
+ 	"memos-book-club/internal/auth"
+ 	"memos-book-club/internal/config"
+-	"memos-book-club/internal/memos"
+ 	"memos-book-club/internal/store"
+ 	"memos-book-club/internal/web"
+ )
+@@ -37,6 +36,11 @@ func main() {
+ 		os.Exit(1)
+ 	}
+ 
++	if err := cfg.LoadSecret(); err != nil {
++		logger.Error("secret key", "err", err)
++		os.Exit(1)
++	}
++
+ 	crypto, err := auth.NewCrypto([]byte(cfg.SecretKey))
+ 	if err != nil {
+ 		logger.Error("crypto", "err", err)
+@@ -50,17 +54,18 @@ func main() {
+ 	}
+ 	defer st.Close()
+ 
+-	memosClient, err := memos.NewClient(cfg.MemosURL, cfg.TrustedProxyCIDRs)
+-	if err != nil {
+-		logger.Error("memos client", "err", err)
+-		os.Exit(1)
++	// Accounts from before per-user servers belong to MEMOS_URL.
++	if cfg.MemosURL != "" {
++		if err := st.AssignServer(context.Background(), cfg.MemosURL); err != nil {
++			logger.Error("assign server", "err", err)
++			os.Exit(1)
++		}
+ 	}
+ 
+ 	srv, err := web.NewServer(web.Deps{
+ 		Cfg:    cfg,
+ 		Store:  st,
+ 		Crypto: crypto,
+-		Memos:  memosClient,
+ 		Logger: logger,
+ 	})
+ 	if err != nil {
+diff --git a/docker-compose.yml b/docker-compose.yml
+index aefbaaf..8c05067 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -7,11 +7,12 @@ services:
+     ports:
+       - "8080:8080"
+     environment:
+-      MEMOS_URL: ${MEMOS_URL:-http://memos:5230}
++      MEMOS_URL: ${MEMOS_URL:-}
++      ALLOWED_MEMOS_URLS: ${ALLOWED_MEMOS_URLS:-}
+       MEMOS_PUBLIC_URL: ${MEMOS_PUBLIC_URL:-}
+-      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
++      SECRET_KEY: ${SECRET_KEY:-}
+       DATA_DIR: /app/data
+-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
++      COOKIE_SECURE: ${COOKIE_SECURE:-}
+       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+       GOOGLE_BOOKS_KEY: ${GOOGLE_BOOKS_KEY:-}
+     volumes:
+diff --git a/internal/books/google.go b/internal/books/google.go
+index cf99cb8..e7e4b2f 100644
+--- a/internal/books/google.go
++++ b/internal/books/google.go
+@@ -2,16 +2,28 @@ package books
+ 
+ import (
+ 	"context"
++	"errors"
+ 	"net/url"
+ 	"strconv"
+ )
+ 
++type googleKey struct{}
++
++// WithGoogleKey makes lookups under ctx use this key instead of the server's.
++func WithGoogleKey(ctx context.Context, key string) context.Context {
++	return context.WithValue(ctx, googleKey{}, key)
++}
++
+ // google is the fallback when Open Library has no match or is down. It gives
+ // no covers: its image host is not on the allowlist.
+ func (o *OpenLibrary) google(ctx context.Context, q, isbn string) ([]Book, error) {
+ 	v := url.Values{"q": {q}, "maxResults": {"8"}}
+-	if o.GoogleKey != "" {
+-		v.Set("key", o.GoogleKey)
++	key := o.GoogleKey
++	if k, _ := ctx.Value(googleKey{}).(string); k != "" {
++		key = k
++	}
++	if key != "" {
++		v.Set("key", key)
+ 	}
+ 	var out struct {
+ 		Items []struct {
+@@ -23,7 +35,8 @@ func (o *OpenLibrary) google(ctx context.Context, q, isbn string) ([]Book, error
+ 		} `json:"items"`
+ 	}
+ 	if err := o.getJSON(ctx, "https://www.googleapis.com/books/v1/volumes?"+v.Encode(), &out); err != nil {
+-		return nil, err
++		// The error text holds the address, and with it the key.
++		return nil, errors.New("google books request failed")
+ 	}
+ 	var res []Book
+ 	for _, item := range out.Items {
+diff --git a/internal/config/config.go b/internal/config/config.go
+index 78ca116..3bab7e1 100644
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -6,6 +6,8 @@ import (
+ 	"fmt"
+ 	"net/netip"
+ 	"net/url"
++	"path"
++	"slices"
+ 	"strconv"
+ 	"strings"
+ )
+@@ -14,9 +16,11 @@ import (
+ type Config struct {
+ 	MemosURL          string
+ 	MemosPublicURL    string
++	AllowedMemosURLs  []string // empty: any server
+ 	SecretKey         string
+ 	DataDir           string
+ 	CookieSecure      bool
++	CookieAuto        bool // decide per request from how it arrived
+ 	TrustedProxyCIDRs []string
+ 	GoogleBooksKey    string
+ 	Port              string
+@@ -37,23 +41,33 @@ func Load(getenv func(string) string) (*Config, error) {
+ 		MemosPublicURL: strings.TrimRight(strings.TrimSpace(getenv("MEMOS_PUBLIC_URL")), "/"),
+ 		SecretKey:      getenv("SECRET_KEY"),
+ 		DataDir:        strings.TrimSpace(getenv("DATA_DIR")),
+-		CookieSecure:   true,
+ 		GoogleBooksKey: getenv("GOOGLE_BOOKS_KEY"),
+ 		Port:           strings.TrimSpace(getenv("LISTEN_PORT")),
+ 	}
+ 
+-	if c.MemosURL == "" {
+-		return nil, errors.New("MEMOS_URL is required")
+-	}
+-	if err := checkURL("MEMOS_URL", c.MemosURL); err != nil {
+-		return nil, err
++	if c.MemosURL != "" {
++		u, err := NormalizeServerURL(c.MemosURL)
++		if err != nil {
++			return nil, fmt.Errorf("MEMOS_URL: %w", err)
++		}
++		c.MemosURL = u
+ 	}
+ 	if c.MemosPublicURL == "" {
+ 		c.MemosPublicURL = c.MemosURL
+ 	} else if err := checkURL("MEMOS_PUBLIC_URL", c.MemosPublicURL); err != nil {
+ 		return nil, err
+ 	}
+-	if len(c.SecretKey) < 32 {
++	for _, item := range strings.Split(getenv("ALLOWED_MEMOS_URLS"), ",") {
++		if item = strings.TrimSpace(item); item == "" {
++			continue
++		}
++		u, err := NormalizeServerURL(item)
++		if err != nil {
++			return nil, fmt.Errorf("ALLOWED_MEMOS_URLS: %w", err)
++		}
++		c.AllowedMemosURLs = append(c.AllowedMemosURLs, u)
++	}
++	if c.SecretKey != "" && len(c.SecretKey) < 32 { // empty: see LoadSecret
+ 		return nil, errors.New("SECRET_KEY must be at least 32 bytes")
+ 	}
+ 	if c.DataDir == "" {
+@@ -65,6 +79,8 @@ func Load(getenv func(string) string) (*Config, error) {
+ 			return nil, errors.New("COOKIE_SECURE must be true or false")
+ 		}
+ 		c.CookieSecure = b
++	} else {
++		c.CookieAuto = true
+ 	}
+ 	for _, item := range strings.Split(getenv("TRUSTED_PROXY_CIDRS"), ",") {
+ 		item = strings.TrimSpace(item)
+@@ -99,3 +115,32 @@ func checkURL(name, raw string) error {
+ 	}
+ 	return nil
+ }
++
++// ServerAllowed reports whether users may connect to a normalized address.
++// MEMOS_URL is always allowed.
++func (c *Config) ServerAllowed(u string) bool {
++	return u != "" && (len(c.AllowedMemosURLs) == 0 || u == c.MemosURL || slices.Contains(c.AllowedMemosURLs, u))
++}
++
++// NormalizeServerURL gives one spelling per Memos server, since accounts are
++// keyed on it. An address without a scheme is taken as https.
++func NormalizeServerURL(raw string) (string, error) {
++	raw = strings.TrimSpace(raw)
++	if !strings.Contains(raw, "://") {
++		raw = "https://" + raw
++	}
++	u, err := url.Parse(raw)
++	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
++		u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(raw) > 300 {
++		return "", errors.New("must be an http or https address")
++	}
++	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
++	if strings.Contains(host, ":") {
++		host = "[" + host + "]"
++	}
++	if p := u.Port(); p != "" && !(u.Scheme == "http" && p == "80") && !(u.Scheme == "https" && p == "443") {
++		host += ":" + p
++	}
++	p := strings.TrimRight(path.Clean("/"+u.EscapedPath()), "/")
++	return u.Scheme + "://" + host + p, nil
++}
+diff --git a/internal/config/config_test.go b/internal/config/config_test.go
+index 04e8a42..e28f1f0 100644
+--- a/internal/config/config_test.go
++++ b/internal/config/config_test.go
+@@ -20,12 +20,12 @@ func TestLoad(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if c.MemosURL != "http://memos:5230" || c.MemosPublicURL != c.MemosURL || !c.CookieSecure || c.ListenPort() != "8080" {
++	if c.MemosURL != "http://memos:5230" || c.MemosPublicURL != c.MemosURL || !c.CookieAuto || c.ListenPort() != "8080" {
+ 		t.Errorf("defaults = %+v", c)
+ 	}
+ 
+ 	for _, bad := range [][2]string{
+-		{"MEMOS_URL", ""},
++		{"ALLOWED_MEMOS_URLS", "ftp://memos"},
+ 		{"MEMOS_URL", "javascript:alert(1)"},
+ 		{"MEMOS_URL", "http://user:pw@memos"},
+ 		{"MEMOS_PUBLIC_URL", "data:text/html,x"},
+diff --git a/internal/config/secret.go b/internal/config/secret.go
+new file mode 100644
+index 0000000..9d6039e
+--- /dev/null
++++ b/internal/config/secret.go
+@@ -0,0 +1,37 @@
++package config
++
++import (
++	"crypto/rand"
++	"errors"
++	"fmt"
++	"os"
++	"path/filepath"
++	"strings"
++)
++
++// LoadSecret fills an empty SecretKey from DataDir/secret.key, creating the
++// file on first start.
++func (c *Config) LoadSecret() error {
++	if c.SecretKey != "" {
++		return nil
++	}
++	if err := os.MkdirAll(c.DataDir, 0o700); err != nil {
++		return err
++	}
++	name := filepath.Join(c.DataDir, "secret.key")
++	b, err := os.ReadFile(name)
++	if errors.Is(err, os.ErrNotExist) {
++		// Write fully, then rename, so a crash leaves no half-written key.
++		b = []byte(rand.Text() + rand.Text())
++		if err = os.WriteFile(name+".tmp", b, 0o600); err == nil {
++			err = os.Rename(name+".tmp", name)
++		}
++	}
++	if err != nil {
++		return fmt.Errorf("secret key file: %w", err)
++	}
++	if c.SecretKey = strings.TrimSpace(string(b)); len(c.SecretKey) < 32 {
++		return fmt.Errorf("%s is damaged: it must hold at least 32 characters", name)
++	}
++	return nil
++}
+diff --git a/internal/config/secret_test.go b/internal/config/secret_test.go
+new file mode 100644
+index 0000000..c3ce6e4
+--- /dev/null
++++ b/internal/config/secret_test.go
+@@ -0,0 +1,14 @@
++package config
++
++import "testing"
++
++func TestLoadSecretIsStable(t *testing.T) {
++	dir := t.TempDir()
++	a, b := &Config{DataDir: dir}, &Config{DataDir: dir}
++	if err := a.LoadSecret(); err != nil {
++		t.Fatal(err)
++	}
++	if err := b.LoadSecret(); err != nil || a.SecretKey != b.SecretKey || len(a.SecretKey) < 32 {
++		t.Fatalf("key changed between starts: %v", err)
++	}
++}
+diff --git a/internal/memos/client.go b/internal/memos/client.go
+index a7f1a5e..cea4b2f 100644
+--- a/internal/memos/client.go
++++ b/internal/memos/client.go
+@@ -9,13 +9,14 @@ import (
+ 	"io"
+ 	"net"
+ 	"net/http"
++	"net/netip"
+ 	"net/url"
+ 	"strings"
++	"syscall"
+ 	"time"
+ )
+ 
+-// Client talks to a Memos server. It holds MEMOS_URL from the server
+-// configuration; per-user bearer tokens are passed per call.
++// Client talks to one Memos server; per-user bearer tokens are passed per call.
+ type Client struct {
+ 	baseURL string
+ 	http    *http.Client
+@@ -36,6 +37,29 @@ var (
+ 	ErrUnauthorized   = errors.New("memos unauthorized")
+ )
+ 
++// transport is shared by all clients: the server address comes from the user,
++// so clients are built per call and must not each hold a connection pool.
++var transport = &http.Transport{
++	Proxy:               http.ProxyFromEnvironment,
++	DialContext:         (&net.Dialer{Timeout: 5 * time.Second, Control: refuseLinkLocal}).DialContext,
++	ForceAttemptHTTP2:   true,
++	MaxIdleConns:        20,
++	IdleConnTimeout:     30 * time.Second,
++	TLSHandshakeTimeout: 5 * time.Second,
++}
++
++// refuseLinkLocal blocks addresses such as cloud metadata services.
++func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
++	ap, err := netip.ParseAddrPort(address)
++	if err != nil {
++		return err
++	}
++	if a := ap.Addr().Unmap(); a.IsLinkLocalUnicast() || a.IsUnspecified() || a.IsMulticast() {
++		return errors.New("address not allowed")
++	}
++	return nil
++}
++
+ func NewClient(baseURL string, _ []string) (*Client, error) {
+ 	u, err := url.Parse(baseURL)
+ 	if err != nil {
+@@ -45,27 +69,16 @@ func NewClient(baseURL string, _ []string) (*Client, error) {
+ 		return nil, fmt.Errorf("invalid scheme: %s", u.Scheme)
+ 	}
+ 
+-	dialer := &net.Dialer{Timeout: 5 * time.Second}
+-	tr := &http.Transport{
+-		Proxy:               http.ProxyFromEnvironment,
+-		DialContext:         dialer.DialContext,
+-		ForceAttemptHTTP2:   true,
+-		MaxIdleConns:        20,
+-		IdleConnTimeout:     30 * time.Second,
+-		TLSHandshakeTimeout: 5 * time.Second,
+-		// Memos is typically internal; TLS verification stays on (default).
+-	}
+-
+ 	return &Client{
+ 		baseURL: strings.TrimRight(baseURL, "/"),
+ 		http: &http.Client{
+ 			Timeout:       10 * time.Second,
+-			Transport:     tr,
++			Transport:     transport,
+ 			CheckRedirect: sameOriginRedirect(u),
+ 		},
+ 		auth: &http.Client{
+ 			Timeout:   10 * time.Second,
+-			Transport: tr,
++			Transport: transport,
+ 			CheckRedirect: func(*http.Request, []*http.Request) error {
+ 				return http.ErrUseLastResponse
+ 			},
+diff --git a/internal/store/migrate_test.go b/internal/store/migrate_test.go
+new file mode 100644
+index 0000000..12c3852
+--- /dev/null
++++ b/internal/store/migrate_test.go
+@@ -0,0 +1,55 @@
++package store
++
++import (
++	"database/sql"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++// Upgrading an existing database must keep accounts, sessions and books.
++func TestUpgradeKeepsData(t *testing.T) {
++	dir := t.TempDir()
++	db, err := sql.Open("sqlite", filepath.Join(dir, "bookclub.db"))
++	if err != nil {
++		t.Fatal(err)
++	}
++	old := strings.Replace(schemaSQL, "    server TEXT NOT NULL DEFAULT '',\n", "", 1)
++	old = strings.Replace(old, "UNIQUE(server, memos_user)", "UNIQUE(memos_user)", 1)
++	for _, q := range []string{old,
++		`INSERT INTO users (memos_user, created_at, updated_at) VALUES ('users/a', 1, 1)`,
++		`INSERT INTO sessions (id_hash, user_id, created_at, expires_at) VALUES ('h', 1, 1, 2)`,
++		`INSERT INTO books (user_id, title, added_at) VALUES (1, 'Kept', 1)`,
++	} {
++		if _, err := db.Exec(q); err != nil {
++			t.Fatal(err)
++		}
++	}
++	db.Close()
++
++	for range 2 { // the second start must change nothing
++		st, err := Open(dir)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := st.AssignServer(t.Context(), "http://memos"); err != nil {
++			t.Fatal(err)
++		}
++		u, err := st.GetUserByMemosUser(t.Context(), "http://memos", "users/a")
++		if err != nil || u.ID != 1 {
++			t.Fatalf("user: %v", err)
++		}
++		for _, table := range []string{"books", "sessions"} {
++			var n int
++			if err := st.db.QueryRow("SELECT COUNT(*) FROM " + table + " WHERE user_id = 1").Scan(&n); err != nil || n != 1 {
++				t.Fatalf("%s: n=%d err=%v", table, n, err)
++			}
++		}
++		// Deleting a user still cascades after the rebuild.
++		var fk int
++		if err := st.db.QueryRow("PRAGMA foreign_keys").Scan(&fk); err != nil || fk != 1 {
++			t.Fatal("foreign keys are off")
++		}
++		st.Close()
++	}
++}
+diff --git a/internal/store/rename_test.go b/internal/store/rename_test.go
+index a0bce76..25962ec 100644
+--- a/internal/store/rename_test.go
++++ b/internal/store/rename_test.go
+@@ -12,7 +12,7 @@ func TestOpenKeepsOldDatabase(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	if _, err := st.UpsertUser(t.Context(), "users/kept"); err != nil {
++	if _, err := st.UpsertUser(t.Context(), "http://memos", "users/kept"); err != nil {
+ 		t.Fatal(err)
+ 	}
+ 	st.Close()
+@@ -24,7 +24,7 @@ func TestOpenKeepsOldDatabase(t *testing.T) {
+ 		t.Fatal(err)
+ 	}
+ 	defer st.Close()
+-	if _, err := st.GetUserByMemosUser(t.Context(), "users/kept"); err != nil {
++	if _, err := st.GetUserByMemosUser(t.Context(), "http://memos", "users/kept"); err != nil {
+ 		t.Fatal("data lost:", err)
+ 	}
+ }
+diff --git a/internal/store/schema.sql b/internal/store/schema.sql
+index 73e0d84..734dbc4 100644
+--- a/internal/store/schema.sql
++++ b/internal/store/schema.sql
+@@ -1,6 +1,7 @@
+ CREATE TABLE IF NOT EXISTS users (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+-    memos_user TEXT NOT NULL UNIQUE,
++    server TEXT NOT NULL DEFAULT '',
++    memos_user TEXT NOT NULL,
+     token_encrypted BLOB,
+     token_name TEXT NOT NULL DEFAULT '',
+     app_created_token INTEGER NOT NULL DEFAULT 0,
+@@ -9,7 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
+     tz TEXT NOT NULL DEFAULT 'UTC',
+     want_list_enabled INTEGER NOT NULL DEFAULT 1,
+     created_at INTEGER NOT NULL,
+-    updated_at INTEGER NOT NULL
++    updated_at INTEGER NOT NULL,
++    UNIQUE(server, memos_user)
+ );
+ 
+ CREATE TABLE IF NOT EXISTS sessions (
+diff --git a/internal/store/store.go b/internal/store/store.go
+index 6d1b138..b822cee 100644
+--- a/internal/store/store.go
++++ b/internal/store/store.go
+@@ -61,7 +61,6 @@ func Open(dataDir string) (*Store, error) {
+ 
+ 	for _, pragma := range []string{
+ 		`PRAGMA journal_mode=WAL`,
+-		`PRAGMA foreign_keys=ON`,
+ 		`PRAGMA busy_timeout=5000`,
+ 	} {
+ 		if _, err := db.Exec(pragma); err != nil {
+@@ -75,6 +74,27 @@ func Open(dataDir string) (*Store, error) {
+ 		return nil, fmt.Errorf("schema: %w", err)
+ 	}
+ 
++	// Must run while foreign keys are off, or dropping the old users table
++	// would delete every book with it.
++	if err := addServerColumn(db); err != nil {
++		db.Close()
++		return nil, fmt.Errorf("migrate users: %w", err)
++	}
++	for _, c := range [][2]string{
++		{"google_key_encrypted", "BLOB"},
++		{"live_updates", "INTEGER NOT NULL DEFAULT 1"},
++		{"sync_minutes", "INTEGER NOT NULL DEFAULT 5"},
++	} {
++		if err := addColumn(db, c[0], c[1]); err != nil {
++			db.Close()
++			return nil, fmt.Errorf("add column %s: %w", c[0], err)
++		}
++	}
++	if _, err := db.Exec(`PRAGMA foreign_keys=ON`); err != nil {
++		db.Close()
++		return nil, fmt.Errorf("foreign keys: %w", err)
++	}
++
+ 	// Earlier builds could not read Memos' current-user response and filed
+ 	// every token sign-in under one empty-named account. Drop that shared row;
+ 	// its sessions go with it and those users simply sign in again.
+@@ -91,6 +111,77 @@ func Open(dataDir string) (*Store, error) {
+ 	return s, nil
+ }
+ 
++// addServerColumn rebuilds a users table from before per-user servers, so
++// that accounts are unique per server and username.
++func addServerColumn(db *sql.DB) error {
++	var n int
++	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'server'`).Scan(&n); err != nil || n > 0 {
++		return err
++	}
++	tx, err := db.Begin()
++	if err != nil {
++		return err
++	}
++	defer func() { _ = tx.Rollback() }()
++	const cols = `id, memos_user, token_encrypted, token_name, app_created_token,
++		space, visibility, tz, want_list_enabled, created_at, updated_at`
++	for _, q := range []string{
++		`CREATE TABLE users_new (
++			id INTEGER PRIMARY KEY AUTOINCREMENT,
++			server TEXT NOT NULL DEFAULT '',
++			memos_user TEXT NOT NULL,
++			token_encrypted BLOB,
++			token_name TEXT NOT NULL DEFAULT '',
++			app_created_token INTEGER NOT NULL DEFAULT 0,
++			space TEXT NOT NULL DEFAULT '',
++			visibility TEXT NOT NULL DEFAULT 'SPACE',
++			tz TEXT NOT NULL DEFAULT 'UTC',
++			want_list_enabled INTEGER NOT NULL DEFAULT 1,
++			created_at INTEGER NOT NULL,
++			updated_at INTEGER NOT NULL,
++			UNIQUE(server, memos_user))`,
++		`INSERT INTO users_new (` + cols + `) SELECT ` + cols + ` FROM users`,
++		`DROP TABLE users`,
++		`ALTER TABLE users_new RENAME TO users`,
++	} {
++		if _, err := tx.Exec(q); err != nil {
++			return err
++		}
++	}
++	return tx.Commit()
++}
++
++// AssignServer gives accounts from before per-user servers their server. An
++// account that already exists on that server is left alone.
++func (s *Store) AssignServer(ctx context.Context, server string) error {
++	_, err := s.db.ExecContext(ctx, `UPDATE OR IGNORE users SET server = ? WHERE server = ''`, server)
++	return err
++}
++
++// addColumn adds a users column unless it is already there.
++func addColumn(db *sql.DB, name, def string) error {
++	var n int
++	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = ?`, name).Scan(&n); err != nil || n > 0 {
++		return err
++	}
++	_, err := db.Exec("ALTER TABLE users ADD COLUMN " + name + " " + def)
++	return err
++}
++
++// SetSyncSettings stores how a user's library follows Memos.
++func (s *Store) SetSyncSettings(ctx context.Context, userID int64, live bool, minutes int) error {
++	_, err := s.db.ExecContext(ctx, `UPDATE users SET live_updates = ?, sync_minutes = ?, updated_at = ? WHERE id = ?`,
++		boolToInt(live), minutes, time.Now().Unix(), userID)
++	return err
++}
++
++// SetGoogleKey stores a user's encrypted Google Books key; nil removes it.
++func (s *Store) SetGoogleKey(ctx context.Context, userID int64, ct []byte) error {
++	_, err := s.db.ExecContext(ctx, `UPDATE users SET google_key_encrypted = ?, updated_at = ? WHERE id = ?`,
++		ct, time.Now().Unix(), userID)
++	return err
++}
++
+ // renameOldDB moves a database and its journal files, never over a newer one.
+ func renameOldDB(from, to string) error {
+ 	if _, err := os.Stat(to); !errors.Is(err, os.ErrNotExist) {
+@@ -124,40 +215,46 @@ func (s *Store) Ping(ctx context.Context) error {
+ // ---------- users ----------
+ 
+ type User struct {
+-	ID              int64
+-	MemosUser       string
+-	TokenEncrypted  []byte
+-	TokenName       string
+-	AppCreatedToken bool
+-	Space           string
+-	Visibility      string
+-	TZ              string
+-	WantListEnabled bool
+-	CreatedAt       time.Time
+-	UpdatedAt       time.Time
++	ID                 int64
++	Server             string
++	MemosUser          string
++	TokenEncrypted     []byte
++	TokenName          string
++	AppCreatedToken    bool
++	Space              string
++	Visibility         string
++	TZ                 string
++	WantListEnabled    bool
++	GoogleKeyEncrypted []byte
++	LiveUpdates        bool
++	SyncMinutes        int
++	CreatedAt          time.Time
++	UpdatedAt          time.Time
+ }
+ 
+ func (u *User) HasToken() bool { return len(u.TokenEncrypted) > 0 }
+ 
+ func (s *Store) GetUser(ctx context.Context, id int64) (*User, error) {
+ 	row := s.db.QueryRowContext(ctx, `
+-		SELECT id, memos_user, token_encrypted, token_name, app_created_token,
+-		       space, visibility, tz, want_list_enabled, created_at, updated_at
++		SELECT id, server, memos_user, token_encrypted, token_name, app_created_token,
++		       space, visibility, tz, want_list_enabled, created_at, updated_at,
++		       google_key_encrypted, live_updates, sync_minutes
+ 		FROM users WHERE id = ?`, id)
+ 	return scanUser(row)
+ }
+ 
+-func (s *Store) GetUserByMemosUser(ctx context.Context, memosUser string) (*User, error) {
++func (s *Store) GetUserByMemosUser(ctx context.Context, server, memosUser string) (*User, error) {
+ 	row := s.db.QueryRowContext(ctx, `
+-		SELECT id, memos_user, token_encrypted, token_name, app_created_token,
+-		       space, visibility, tz, want_list_enabled, created_at, updated_at
+-		FROM users WHERE memos_user = ?`, memosUser)
++		SELECT id, server, memos_user, token_encrypted, token_name, app_created_token,
++		       space, visibility, tz, want_list_enabled, created_at, updated_at,
++		       google_key_encrypted, live_updates, sync_minutes
++		FROM users WHERE server = ? AND memos_user = ?`, server, memosUser)
+ 	return scanUser(row)
+ }
+ 
+-func (s *Store) UpsertUser(ctx context.Context, memosUser string) (*User, error) {
++func (s *Store) UpsertUser(ctx context.Context, server, memosUser string) (*User, error) {
+ 	now := time.Now().Unix()
+-	u, err := s.GetUserByMemosUser(ctx, memosUser)
++	u, err := s.GetUserByMemosUser(ctx, server, memosUser)
+ 	if err == nil {
+ 		return u, nil
+ 	}
+@@ -166,11 +263,11 @@ func (s *Store) UpsertUser(ctx context.Context, memosUser string) (*User, error)
+ 	}
+ 	// Two first logins can race; the loser simply reads the winner's row.
+ 	if _, err := s.db.ExecContext(ctx, `
+-		INSERT INTO users (memos_user, created_at, updated_at) VALUES (?, ?, ?)
+-		ON CONFLICT(memos_user) DO NOTHING`, memosUser, now, now); err != nil {
++		INSERT INTO users (server, memos_user, created_at, updated_at) VALUES (?, ?, ?, ?)
++		ON CONFLICT(server, memos_user) DO NOTHING`, server, memosUser, now, now); err != nil {
+ 		return nil, err
+ 	}
+-	return s.GetUserByMemosUser(ctx, memosUser)
++	return s.GetUserByMemosUser(ctx, server, memosUser)
+ }
+ 
+ func (s *Store) SetUserToken(ctx context.Context, userID int64, ct []byte, name string, appCreated bool) error {
+@@ -293,8 +390,9 @@ func scanUser(sc interface{ Scan(...any) error }) (*User, error) {
+ 	var createdUnix, updatedUnix int64
+ 	var tokenCT []byte
+ 	var appCreated int
+-	err := sc.Scan(&u.ID, &u.MemosUser, &tokenCT, &u.TokenName, &appCreated,
+-		&u.Space, &u.Visibility, &u.TZ, &u.WantListEnabled, &createdUnix, &updatedUnix)
++	err := sc.Scan(&u.ID, &u.Server, &u.MemosUser, &tokenCT, &u.TokenName, &appCreated,
++		&u.Space, &u.Visibility, &u.TZ, &u.WantListEnabled, &createdUnix, &updatedUnix,
++		&u.GoogleKeyEncrypted, &u.LiveUpdates, &u.SyncMinutes)
+ 	if errors.Is(err, sql.ErrNoRows) {
+ 		return nil, ErrNotFound
+ 	}
+@@ -342,8 +440,9 @@ func contains(s, sub string) bool {
+ 
+ func (s *Store) ListUsersForTest() ([]*User, error) {
+ 	rows, err := s.db.Query(`
+-		SELECT id, memos_user, token_encrypted, token_name, app_created_token,
+-		       space, visibility, tz, want_list_enabled, created_at, updated_at
++		SELECT id, server, memos_user, token_encrypted, token_name, app_created_token,
++		       space, visibility, tz, want_list_enabled, created_at, updated_at,
++		       google_key_encrypted, live_updates, sync_minutes
+ 		FROM users ORDER BY id`)
+ 	if err != nil {
+ 		return nil, err
+@@ -355,8 +454,9 @@ func (s *Store) ListUsersForTest() ([]*User, error) {
+ 		var created, updated int64
+ 		var tok []byte
+ 		var appCreated int
+-		if err := rows.Scan(&u.ID, &u.MemosUser, &tok, &u.TokenName, &appCreated,
+-			&u.Space, &u.Visibility, &u.TZ, &u.WantListEnabled, &created, &updated); err != nil {
++		if err := rows.Scan(&u.ID, &u.Server, &u.MemosUser, &tok, &u.TokenName, &appCreated,
++			&u.Space, &u.Visibility, &u.TZ, &u.WantListEnabled, &created, &updated,
++			&u.GoogleKeyEncrypted, &u.LiveUpdates, &u.SyncMinutes); err != nil {
+ 			return nil, err
+ 		}
+ 		if len(tok) > 0 {
+diff --git a/internal/store/store_test.go b/internal/store/store_test.go
+index e066ed9..46e4c60 100644
+--- a/internal/store/store_test.go
++++ b/internal/store/store_test.go
+@@ -49,7 +49,7 @@ func TestUserCRUD(t *testing.T) {
+ 	st := newStore(t)
+ 	ctx := context.Background()
+ 
+-	u, err := st.UpsertUser(ctx, "users/1")
++	u, err := st.UpsertUser(ctx, "http://memos", "users/1")
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+@@ -57,7 +57,7 @@ func TestUserCRUD(t *testing.T) {
+ 		t.Errorf("memos_user = %q", u.MemosUser)
+ 	}
+ 	// Upserting the same memos_user is idempotent.
+-	u2, err := st.UpsertUser(ctx, "users/1")
++	u2, err := st.UpsertUser(ctx, "http://memos", "users/1")
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+@@ -92,7 +92,7 @@ func TestSessionLifecycle(t *testing.T) {
+ 	st := newStore(t)
+ 	ctx := context.Background()
+ 
+-	u, err := st.UpsertUser(ctx, "users/1")
++	u, err := st.UpsertUser(ctx, "http://memos", "users/1")
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+@@ -125,7 +125,7 @@ func TestSessionExpiry(t *testing.T) {
+ 	st := newStore(t)
+ 	ctx := context.Background()
+ 
+-	u, _ := st.UpsertUser(ctx, "users/1")
++	u, _ := st.UpsertUser(ctx, "http://memos", "users/1")
+ 	const hash = "expired"
+ 	if err := st.CreateSession(ctx, hash, u.ID); err != nil {
+ 		t.Fatal(err)
+@@ -150,7 +150,7 @@ func TestSessionAbsoluteCap(t *testing.T) {
+ 	st := newStore(t)
+ 	ctx := context.Background()
+ 
+-	u, _ := st.UpsertUser(ctx, "users/1")
++	u, _ := st.UpsertUser(ctx, "http://memos", "users/1")
+ 	const hash = "old"
+ 	if err := st.CreateSession(ctx, hash, u.ID); err != nil {
+ 		t.Fatal(err)
+@@ -173,7 +173,7 @@ func TestRotateSession(t *testing.T) {
+ 	st := newStore(t)
+ 	ctx := context.Background()
+ 
+-	u, _ := st.UpsertUser(ctx, "users/1")
++	u, _ := st.UpsertUser(ctx, "http://memos", "users/1")
+ 	const oldHash, newHash = "old", "new"
+ 	if err := st.CreateSession(ctx, oldHash, u.ID); err != nil {
+ 		t.Fatal(err)
+diff --git a/internal/web/auth_handlers.go b/internal/web/auth_handlers.go
+index 9a0f917..4b15d3e 100644
+--- a/internal/web/auth_handlers.go
++++ b/internal/web/auth_handlers.go
+@@ -3,10 +3,12 @@ package web
+ import (
+ 	"errors"
+ 	"net/http"
++	"net/url"
+ 	"strconv"
+ 	"strings"
+ 	"time"
+ 
++	"memos-book-club/internal/config"
+ 	"memos-book-club/internal/memos"
+ 	"memos-book-club/internal/store"
+ )
+@@ -19,10 +21,40 @@ var loginNotices = []struct{ key, value, msg string }{
+ 	{"disconnected", "warn", "Disconnected, but Memos did not confirm the token was revoked. Delete it in Memos settings."},
+ }
+ 
++const serverCookie = "memos_server"
++
++// loginServer reads the server field. An empty message means it is usable.
++func (s *Server) loginServer(r *http.Request) (string, string) {
++	server, err := config.NormalizeServerURL(r.PostFormValue("server"))
++	if err != nil {
++		return "", "Enter your Memos server address, such as https://memos.example.com."
++	}
++	if !s.cfg.ServerAllowed(server) {
++		return "", "That Memos server is not allowed here."
++	}
++	return server, ""
++}
++
++// rememberServer pre-fills the field next time.
++func (s *Server) rememberServer(w http.ResponseWriter, r *http.Request, server string) {
++	http.SetCookie(w, &http.Cookie{Name: serverCookie, Value: url.QueryEscape(server), Path: "/",
++		MaxAge: 365 * 24 * 3600, HttpOnly: true, Secure: s.secure(r), SameSite: http.SameSiteLaxMode})
++}
++
+ func (s *Server) renderLogin(w http.ResponseWriter, r *http.Request, status int, msg string, isError bool) {
++	server := r.PostFormValue("server")
++	if server == "" {
++		if c, err := r.Cookie(serverCookie); err == nil {
++			server, _ = url.QueryUnescape(c.Value)
++		}
++	}
++	if server == "" {
++		server = s.cfg.MemosURL
++	}
+ 	s.renderStatus(w, r, status, "login", pageData{
+ 		Title: "Sign in",
+ 		Data: map[string]any{
++			"Server":     server,
+ 			"Flash":      msg,
+ 			"FlashError": isError,
+ 			"Warning":    s.plainHTTPWarning(r),
+@@ -63,20 +95,30 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
+ 		s.renderLogin(w, r, http.StatusOK, "Please enter a username and password.", true)
+ 		return
+ 	}
++	server, problem := s.loginServer(r)
++	if problem != "" {
++		s.renderLogin(w, r, http.StatusOK, problem, true)
++		return
++	}
++	mc, err := memos.NewClient(server, nil)
++	if err != nil {
++		s.renderLogin(w, r, http.StatusOK, "That server address is not valid.", true)
++		return
++	}
+ 
+ 	// Rate limit (global backstop first).
+ 	if !s.passwordLimiter.ReserveGlobal() {
+ 		s.tooMany(w, r, time.Minute)
+ 		return
+ 	}
+-	key := strings.ToLower(username)
++	key := server + " " + strings.ToLower(username)
+ 	if !s.passwordLimiter.ReserveUser(key) {
+ 		s.tooMany(w, r, s.passwordLimiter.RetryAfter(key))
+ 		return
+ 	}
+ 
+ 	// Authenticate against Memos.
+-	userRes, accessTok, err := s.memos.SignIn(r.Context(), username, password)
++	userRes, accessTok, err := mc.SignIn(r.Context(), username, password)
+ 	if errors.Is(err, memos.ErrUnauthorized) {
+ 		// Never reveal whether the username exists. The reservation stays.
+ 		s.renderLogin(w, r, http.StatusOK,
+@@ -94,7 +136,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
+ 	s.passwordLimiter.ClearUser(key)
+ 
+ 	// Find or create the local user.
+-	localUser, err := s.store.UpsertUser(r.Context(), userRes.Name)
++	localUser, err := s.store.UpsertUser(r.Context(), server, userRes.Name)
+ 	if err != nil {
+ 		s.logger.Error("upsert user", "err", err)
+ 		s.renderError(w, r, http.StatusInternalServerError, "Could not sign in.")
+@@ -105,13 +147,13 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
+ 	tokenOK := false
+ 	if localUser.HasToken() {
+ 		if tok, err := s.getToken(r.Context(), localUser); err == nil {
+-			if me, err := s.memos.Me(r.Context(), tok); err == nil && me.Name == userRes.Name {
++			if me, err := mc.Me(r.Context(), tok); err == nil && me.Name == userRes.Name {
+ 				tokenOK = true
+ 			}
+ 		}
+ 	}
+ 	if !tokenOK {
+-		pat, err := s.memos.CreatePAT(r.Context(), accessTok, userRes.Name, "Memos Book Club")
++		pat, err := mc.CreatePAT(r.Context(), accessTok, userRes.Name, "Memos Book Club")
+ 		if err != nil {
+ 			s.logger.Error("create PAT", "err", err)
+ 			s.renderError(w, r, http.StatusBadGateway, "Could not create access token.")
+@@ -135,6 +177,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
+ 		s.renderError(w, r, http.StatusInternalServerError, "Could not create session.")
+ 		return
+ 	}
++	s.rememberServer(w, r, server)
+ 	s.handleLoginResult(w, r, localUser)
+ }
+ 
+@@ -148,12 +191,22 @@ func (s *Server) handleLoginToken(w http.ResponseWriter, r *http.Request) {
+ 		s.renderLogin(w, r, http.StatusOK, "Please paste a personal access token.", true)
+ 		return
+ 	}
++	server, problem := s.loginServer(r)
++	if problem != "" {
++		s.renderLogin(w, r, http.StatusOK, problem, true)
++		return
++	}
++	mc, err := memos.NewClient(server, nil)
++	if err != nil {
++		s.renderLogin(w, r, http.StatusOK, "That server address is not valid.", true)
++		return
++	}
+ 	if !s.tokenLimiter.ReserveGlobal() {
+ 		s.tooMany(w, r, time.Minute)
+ 		return
+ 	}
+ 
+-	me, err := s.memos.Me(r.Context(), token)
++	me, err := mc.Me(r.Context(), token)
+ 	if errors.Is(err, memos.ErrUnauthorized) {
+ 		s.renderLogin(w, r, http.StatusOK, "That token is not valid.", true)
+ 		return
+@@ -164,7 +217,7 @@ func (s *Server) handleLoginToken(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
+-	localUser, err := s.store.UpsertUser(r.Context(), me.Name)
++	localUser, err := s.store.UpsertUser(r.Context(), server, me.Name)
+ 	if err != nil {
+ 		s.logger.Error("upsert user", "err", err)
+ 		s.renderError(w, r, http.StatusInternalServerError, "Could not sign in.")
+@@ -173,7 +226,7 @@ func (s *Server) handleLoginToken(w http.ResponseWriter, r *http.Request) {
+ 	// Do not orphan a token this app created earlier.
+ 	if localUser.AppCreatedToken && localUser.TokenName != "" {
+ 		if old, err := s.getToken(r.Context(), localUser); err == nil && old != token {
+-			if err := s.memos.RevokePAT(r.Context(), token, localUser.TokenName); err != nil {
++			if err := mc.RevokePAT(r.Context(), token, localUser.TokenName); err != nil {
+ 				s.logger.Warn("could not revoke replaced token", "user_id", localUser.ID)
+ 			}
+ 		}
+@@ -194,14 +247,15 @@ func (s *Server) handleLoginToken(w http.ResponseWriter, r *http.Request) {
+ 		s.renderError(w, r, http.StatusInternalServerError, "Could not create session.")
+ 		return
+ 	}
++	s.rememberServer(w, r, server)
+ 	s.handleLoginResult(w, r, localUser)
+ }
+ 
+ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+-	if cookie, err := r.Cookie(s.cookieName()); err == nil && cookie.Value != "" {
++	if cookie, err := r.Cookie(s.cookieName(r)); err == nil && cookie.Value != "" {
+ 		_ = s.store.DeleteSession(r.Context(), hashSessionToken(cookie.Value))
+ 	}
+-	s.setSessionCookie(w, "", -1)
++	s.setSessionCookie(w, r, "", -1)
+ 	http.Redirect(w, r, "/login", http.StatusSeeOther)
+ }
+ 
+@@ -214,7 +268,7 @@ func (s *Server) handleDisconnect(w http.ResponseWriter, r *http.Request) {
+ 		result = "1"
+ 		tok, err := s.getToken(r.Context(), user)
+ 		if err == nil {
+-			err = s.memos.RevokePAT(r.Context(), tok, user.TokenName)
++			err = s.memosFor(user).RevokePAT(r.Context(), tok, user.TokenName)
+ 		}
+ 		if err != nil {
+ 			result = "warn"
+@@ -227,7 +281,7 @@ func (s *Server) handleDisconnect(w http.ResponseWriter, r *http.Request) {
+ 	}
+ 	// End all sessions for this user (Disconnect is a stronger action than logout).
+ 	_ = s.store.DeleteSessionsForUser(r.Context(), user.ID)
+-	s.setSessionCookie(w, "", -1)
++	s.setSessionCookie(w, r, "", -1)
+ 	http.Redirect(w, r, "/login?disconnected="+result, http.StatusSeeOther)
+ }
+ 
+@@ -255,7 +309,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+ // spaceTitle shows the space's name when Memos answers, else its resource ID.
+ func (s *Server) spaceTitle(r *http.Request, user *store.User) string {
+ 	if tok, err := s.getToken(r.Context(), user); err == nil {
+-		if sp, err := s.memos.GetSpace(r.Context(), tok, user.Space); err == nil {
++		if sp, err := s.memosFor(user).GetSpace(r.Context(), tok, user.Space); err == nil {
+ 			return sp.Title
+ 		}
+ 	}
+diff --git a/internal/web/book_handlers.go b/internal/web/book_handlers.go
+index 14600c3..17dd18a 100644
+--- a/internal/web/book_handlers.go
++++ b/internal/web/book_handlers.go
+@@ -52,7 +52,7 @@ func (s *Server) handleAddPage(w http.ResponseWriter, r *http.Request) {
+ 	d := addData{Query: strings.TrimSpace(r.URL.Query().Get("q"))}
+ 	if d.Query != "" && len(d.Query) <= 200 {
+ 		var err error
+-		if d.Results, err = s.lookup.Search(r.Context(), d.Query); err != nil {
++		if d.Results, err = s.lookup.Search(s.lookupCtx(r), d.Query); err != nil {
+ 			d.Error = "Lookup is unavailable. Enter the book below."
+ 		} else if len(d.Results) == 0 {
+ 			d.Error = "Nothing found. Enter the book below."
+@@ -363,11 +363,11 @@ func (s *Server) handleBookDelete(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	if r.FormValue("delete_memo") != "" && b.MemoName != "" {
+-		token, _, ok := s.userToken(w, r)
++		token, user, ok := s.userToken(w, r)
+ 		if !ok {
+ 			return
+ 		}
+-		if err := s.memos.DeleteMemo(r.Context(), token, b.MemoName); err != nil && statusOf(err) != http.StatusNotFound {
++		if err := s.memosFor(user).DeleteMemo(r.Context(), token, b.MemoName); err != nil && statusOf(err) != http.StatusNotFound {
+ 			s.renderError(w, r, 502, "Memos did not delete the memo, so the book was kept. Try again.")
+ 			return
+ 		}
+@@ -502,7 +502,7 @@ func (s *Server) handleWant(w http.ResponseWriter, r *http.Request) {
+ 	data := map[string]any{"Q": q, "Search": search, "Added": s.addedTitle(r), "Back": "/want"}
+ 	if search != "" && len(search) <= 200 {
+ 		data["Back"] = backTo(r.URL.RequestURI())
+-		found, err := s.lookup.Search(r.Context(), search)
++		found, err := s.lookup.Search(s.lookupCtx(r), search)
+ 		if isbn, ok := books.CleanISBN(search); ok {
+ 			// A book you have is shown even if the lookup fails.
+ 			if i := slices.IndexFunc(all, func(b books.Book) bool { return b.ISBN == isbn }); i >= 0 {
+diff --git a/internal/web/book_test.go b/internal/web/book_test.go
+index f604a74..2f0a331 100644
+--- a/internal/web/book_test.go
++++ b/internal/web/book_test.go
+@@ -26,7 +26,7 @@ func TestBookPagesAndIsolation(t *testing.T) {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	other, err := e.store.UpsertUser(ctx, "users/other")
++	other, err := e.store.UpsertUser(ctx, e.memos.URL, "users/other")
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+diff --git a/internal/web/flexible_test.go b/internal/web/flexible_test.go
+new file mode 100644
+index 0000000..247f10f
+--- /dev/null
++++ b/internal/web/flexible_test.go
+@@ -0,0 +1,57 @@
++package web
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"testing"
++	"time"
++
++	"memos-book-club/internal/config"
++)
++
++func TestSettingsAreSaved(t *testing.T) {
++	e := newTestEnv(t)
++	e.login(t)
++	save := func(v url.Values) {
++		resp := e.postForm(t, "/settings", v, nil)
++		resp.Body.Close()
++		if resp.StatusCode != http.StatusSeeOther {
++			t.Fatalf("save: %d", resp.StatusCode)
++		}
++	}
++	save(url.Values{"visibility": {"PRIVATE"}, "sync_minutes": {"15"}, "google_key": {"abc"}})
++	save(url.Values{"visibility": {"bogus"}}) // keeps visibility, interval and key
++	users, _ := e.store.ListUsersForTest()
++	u := users[0]
++	if u.Visibility != "PRIVATE" || u.SyncMinutes != 15 || u.LiveUpdates || len(u.GoogleKeyEncrypted) == 0 {
++		t.Fatalf("saved: %+v", u)
++	}
++	page := e.get(t, "/settings")
++	page.Body.Close()
++	if page.StatusCode != http.StatusOK {
++		t.Fatalf("settings page: %d", page.StatusCode)
++	}
++	save(url.Values{"remove_google_key": {"on"}})
++	if users, _ = e.store.ListUsersForTest(); users[0].GoogleKeyEncrypted != nil {
++		t.Fatal("key not removed")
++	}
++}
++
++func TestHTTPSDetection(t *testing.T) {
++	s := &Server{cfg: &config.Config{CookieAuto: true}}
++	r := httptest.NewRequest(http.MethodGet, "http://app/", nil)
++	if s.secure(r) {
++		t.Fatal("plain HTTP marked secure")
++	}
++	r.Header.Set("X-Forwarded-Proto", "https")
++	if !s.secure(r) || s.cookieName(r) != "__Host-btsession" {
++		t.Fatal("HTTPS behind a proxy not detected")
++	}
++}
++
++func TestPollDue(t *testing.T) {
++	if pollDue(0, false, time.Hour) || pollDue(5, true, 10*time.Minute) || !pollDue(5, false, 6*time.Minute) {
++		t.Fatal("wrong interval")
++	}
++}
+diff --git a/internal/web/handlers.go b/internal/web/handlers.go
+index 1d8c8a3..0aa4a8b 100644
+--- a/internal/web/handlers.go
++++ b/internal/web/handlers.go
+@@ -8,6 +8,7 @@ import (
+ 
+ 	"memos-book-club/internal/auth"
+ 	"memos-book-club/internal/config"
++	"memos-book-club/internal/memos"
+ 	"memos-book-club/internal/store"
+ )
+ 
+@@ -54,7 +55,8 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+ // getToken returns the decrypted bearer token for the current user.
+ // If decryption fails, the token is cleared and errTokenUndecrypt returned.
+ func (s *Server) getToken(ctx context.Context, user *store.User) (string, error) {
+-	if !user.HasToken() {
++	// The allowlist may have changed since this account signed in.
++	if !user.HasToken() || !s.cfg.ServerAllowed(user.Server) {
+ 		return "", errNoToken
+ 	}
+ 	pt, err := s.crypto.DecryptToken(user.TokenEncrypted, user.ID)
+@@ -66,10 +68,20 @@ func (s *Server) getToken(ctx context.Context, user *store.User) (string, error)
+ 	return string(pt), nil
+ }
+ 
++// memosFor returns a client for the user's server. Callers must hold a token
++// from getToken, which only succeeds for a valid, allowed server.
++func (s *Server) memosFor(user *store.User) *memos.Client {
++	c, err := memos.NewClient(user.Server, nil)
++	if err != nil {
++		panic(err) // unreachable: servers are normalized before they are stored
++	}
++	return c
++}
++
+ // issueSession rotates any existing session and sets the new cookie.
+ func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, userID int64) error {
+ 	// Delete any existing session (fixation defence).
+-	if cookie, err := r.Cookie(s.cookieName()); err == nil && cookie.Value != "" {
++	if cookie, err := r.Cookie(s.cookieName(r)); err == nil && cookie.Value != "" {
+ 		_ = s.store.DeleteSession(r.Context(), hashSessionToken(cookie.Value))
+ 	}
+ 
+@@ -80,7 +92,7 @@ func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, userID int
+ 	if err := s.store.CreateSession(r.Context(), hash, userID); err != nil {
+ 		return err
+ 	}
+-	s.setSessionCookie(w, raw, int(store.SlidingExpiry.Seconds()))
++	s.setSessionCookie(w, r, raw, int(store.SlidingExpiry.Seconds()))
+ 	return nil
+ }
+ 
+@@ -105,7 +117,7 @@ func (s *Server) disconnected(w http.ResponseWriter, r *http.Request, userID int
+ 	if err := s.store.DeleteSessionsForUser(r.Context(), userID); err != nil {
+ 		s.logger.Error("delete sessions", "err", err)
+ 	}
+-	s.setSessionCookie(w, "", -1)
++	s.setSessionCookie(w, r, "", -1)
+ 	http.Redirect(w, r, "/login?expired=1", http.StatusSeeOther)
+ }
+ 
+@@ -126,6 +138,9 @@ func (s *Server) handleLoginResult(w http.ResponseWriter, r *http.Request, user
+ // plainHTTPWarning returns a message to show when the cookie is secure and the
+ // request is plain HTTP with no trusted proxy. Returns "" if not applicable.
+ func (s *Server) plainHTTPWarning(r *http.Request) string {
++	if s.cfg.CookieAuto && !s.secure(r) {
++		return "This connection is not encrypted. Your password or token can be read on the network."
++	}
+ 	if !s.cfg.CookieSecure || r.TLS != nil {
+ 		return ""
+ 	}
+diff --git a/internal/web/harness_test.go b/internal/web/harness_test.go
+index dbc5d29..6cdaa58 100644
+--- a/internal/web/harness_test.go
++++ b/internal/web/harness_test.go
+@@ -13,7 +13,6 @@ import (
+ 
+ 	"memos-book-club/internal/auth"
+ 	"memos-book-club/internal/config"
+-	"memos-book-club/internal/memos"
+ 	"memos-book-club/internal/store"
+ )
+ 
+@@ -52,13 +51,9 @@ func newTestEnv(t *testing.T) *testEnv {
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	mc, err := memos.NewClient(cfg.MemosURL, nil)
+-	if err != nil {
+-		t.Fatal(err)
+-	}
+ 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
+ 
+-	s, err := NewServer(Deps{Cfg: cfg, Store: st, Crypto: crypto, Memos: mc, Logger: logger})
++	s, err := NewServer(Deps{Cfg: cfg, Store: st, Crypto: crypto, Logger: logger})
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+@@ -115,6 +110,7 @@ func (e *testEnv) postForm(t *testing.T, path string, values url.Values, extra m
+ func (e *testEnv) login(t *testing.T) {
+ 	t.Helper()
+ 	resp := e.postForm(t, "/login", url.Values{
++		"server":   {e.memos.URL},
+ 		"username": {"steven"},
+ 		"password": {"secret"},
+ 	}, nil)
+diff --git a/internal/web/import.go b/internal/web/import.go
+index de4ff81..5fc1b84 100644
+--- a/internal/web/import.go
++++ b/internal/web/import.go
+@@ -19,7 +19,7 @@ func (s *Server) importMemos(ctx context.Context, user *store.User, token string
+ 	if user.Space == "" {
+ 		return 0, 0, seen, nil
+ 	}
+-	found, err := s.memos.ListBookMemos(ctx, token, user.Space, user.MemosUser)
++	found, err := s.memosFor(user).ListBookMemos(ctx, token, user.Space, user.MemosUser)
+ 	if err != nil {
+ 		return 0, 0, seen, err
+ 	}
+diff --git a/internal/web/live.go b/internal/web/live.go
+index 8dc1e49..c85b207 100644
+--- a/internal/web/live.go
++++ b/internal/web/live.go
+@@ -40,6 +40,12 @@ func (s *Server) watchUser(parent context.Context, userID int64) {
+ 	}
+ 	ctx, cancel := context.WithCancel(parent)
+ 	defer cancel()
++	s.liveCancel.Store(userID, cancel)
++	defer s.liveCancel.Delete(userID)
++	// Read again now that saving settings can cancel us.
++	if u, err := s.store.GetUser(ctx, userID); err != nil || !u.LiveUpdates {
++		return
++	}
+ 
+ 	// A buffer of one merges a burst of events into one sync.
+ 	changed := make(chan struct{}, 1)
+@@ -84,7 +90,7 @@ func (s *Server) watchUser(parent context.Context, userID int64) {
+ 	}()
+ 
+ 	live := false
+-	err = s.memos.Events(ctx, token, func() {
++	err = s.memosFor(user).Events(ctx, token, func() {
+ 		live = true
+ 		s.live.Store(userID, true)
+ 		signal() // catch up on anything missed while disconnected
+@@ -97,6 +103,13 @@ func (s *Server) watchUser(parent context.Context, userID int64) {
+ 	}
+ }
+ 
++// stopLive ends a user's live stream, if one is running.
++func (s *Server) stopLive(userID int64) {
++	if cancel, ok := s.liveCancel.Load(userID); ok {
++		cancel.(context.CancelFunc)()
++	}
++}
++
+ func pause(ctx context.Context, d time.Duration) bool {
+ 	select {
+ 	case <-ctx.Done():
+diff --git a/internal/web/middleware.go b/internal/web/middleware.go
+index 994d281..15ff953 100644
+--- a/internal/web/middleware.go
++++ b/internal/web/middleware.go
+@@ -85,7 +85,7 @@ func (s *Server) maxBodyMiddleware(limit int64) func(http.Handler) http.Handler
+ 
+ func (s *Server) sessionMiddleware(next http.Handler) http.Handler {
+ 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-		c, err := r.Cookie(s.cookieName())
++		c, err := r.Cookie(s.cookieName(r))
+ 		if err != nil || c.Value == "" || r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/static/") {
+ 			next.ServeHTTP(w, r)
+ 			return
+@@ -103,7 +103,7 @@ func (s *Server) sessionMiddleware(next http.Handler) http.Handler {
+ 		// Renew the cookie along with the row, or the browser drops it 30 days
+ 		// after login however often it is used.
+ 		if isSafeMethod(r.Method) {
+-			s.setSessionCookie(w, c.Value, int(time.Until(sess.ExpiresAt).Seconds()))
++			s.setSessionCookie(w, r, c.Value, int(time.Until(sess.ExpiresAt).Seconds()))
+ 		}
+ 		ctx := context.WithValue(r.Context(), ctxSession, sess)
+ 		ctx = context.WithValue(ctx, ctxUser, user)
+@@ -161,8 +161,19 @@ func userFromCtx(ctx context.Context) *store.User {
+ 	return nil
+ }
+ 
+-func (s *Server) cookieName() string {
+-	if s.cfg.CookieSecure {
++// secure reports whether cookies for this request are HTTPS-only. In automatic
++// mode X-Forwarded-Proto is believed from any peer: it only affects the cookies
++// of the request that carries it.
++func (s *Server) secure(r *http.Request) bool {
++	if !s.cfg.CookieAuto {
++		return s.cfg.CookieSecure
++	}
++	proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
++	return r.TLS != nil || strings.EqualFold(strings.TrimSpace(proto), "https")
++}
++
++func (s *Server) cookieName(r *http.Request) string {
++	if s.secure(r) {
+ 		return "__Host-btsession"
+ 	}
+ 	return "btsession"
+@@ -202,13 +213,13 @@ func (s *Server) currentCSRF(r *http.Request) string {
+ 	return ""
+ }
+ 
+-func (s *Server) setSessionCookie(w http.ResponseWriter, value string, maxAge int) {
++func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
+ 	http.SetCookie(w, &http.Cookie{
+-		Name:     s.cookieName(),
++		Name:     s.cookieName(r),
+ 		Value:    value,
+ 		Path:     "/",
+ 		HttpOnly: true,
+-		Secure:   s.cfg.CookieSecure,
++		Secure:   s.secure(r),
+ 		SameSite: http.SameSiteLaxMode,
+ 		MaxAge:   maxAge,
+ 	})
+diff --git a/internal/web/scan.go b/internal/web/scan.go
+index f29593c..6c2eb22 100644
+--- a/internal/web/scan.go
++++ b/internal/web/scan.go
+@@ -23,7 +23,7 @@ func (s *Server) handleScanLookup(w http.ResponseWriter, r *http.Request) {
+ 		http.Error(w, "not a valid ISBN", http.StatusNotFound)
+ 		return
+ 	}
+-	res, err := s.lookup.Search(r.Context(), isbn)
++	res, err := s.lookup.Search(s.lookupCtx(r), isbn)
+ 	if err != nil {
+ 		http.Error(w, "lookup failed", http.StatusBadGateway)
+ 		return
+diff --git a/internal/web/server.go b/internal/web/server.go
+index a9bbf66..906409c 100644
+--- a/internal/web/server.go
++++ b/internal/web/server.go
+@@ -9,7 +9,6 @@ import (
+ 	"memos-book-club/internal/auth"
+ 	"memos-book-club/internal/books"
+ 	"memos-book-club/internal/config"
+-	"memos-book-club/internal/memos"
+ 	"memos-book-club/internal/store"
+ )
+ 
+@@ -17,7 +16,6 @@ type Deps struct {
+ 	Cfg    *config.Config
+ 	Store  *store.Store
+ 	Crypto *auth.Crypto
+-	Memos  *memos.Client
+ 	Logger *slog.Logger
+ }
+ 
+@@ -25,13 +23,13 @@ type Server struct {
+ 	cfg    *config.Config
+ 	store  *store.Store
+ 	crypto *auth.Crypto
+-	memos  *memos.Client
+ 	lookup *books.OpenLibrary
+ 	locks  sync.Map // user id to *sync.Mutex
+ 	// when each user last pulled from Memos on opening the library
+ 	pulled sync.Map
+ 	// users with a live stream starting or running, and those connected
+ 	watching, live sync.Map
++	liveCancel     sync.Map // user id to context.CancelFunc
+ 	debounce       time.Duration
+ 	// pending "Want to Read" memo updates
+ 	timerMu sync.Mutex
+@@ -49,7 +47,6 @@ func NewServer(d Deps) (*Server, error) {
+ 		cfg:             d.Cfg,
+ 		store:           d.Store,
+ 		crypto:          d.Crypto,
+-		memos:           d.Memos,
+ 		lookup:          books.NewOpenLibrary(),
+ 		timers:          map[int64]*time.Timer{},
+ 		debounce:        3 * time.Second,
+diff --git a/internal/web/server_field_test.go b/internal/web/server_field_test.go
+new file mode 100644
+index 0000000..12191d4
+--- /dev/null
++++ b/internal/web/server_field_test.go
+@@ -0,0 +1,57 @@
++package web
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"testing"
++
++	"memos-book-club/internal/config"
++)
++
++// The same username on another server must be a separate account.
++func TestSameNameOnAnotherServerIsSeparate(t *testing.T) {
++	e := newTestEnv(t)
++	other := httptest.NewServer(newFakeMemosForWeb().Handler())
++	defer other.Close()
++
++	for _, server := range []string{e.memos.URL, other.URL} {
++		resp := e.postForm(t, "/login", url.Values{"server": {server}, "username": {"steven"}, "password": {"secret"}}, nil)
++		resp.Body.Close()
++		if resp.StatusCode != http.StatusSeeOther {
++			t.Fatalf("login to %s: status %d", server, resp.StatusCode)
++		}
++	}
++	users, err := e.store.ListUsersForTest()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(users) != 2 || users[0].Server == users[1].Server {
++		t.Fatalf("want two accounts on two servers, got %d", len(users))
++	}
++}
++
++func TestServerAllowlist(t *testing.T) {
++	e := newTestEnv(t)
++	e.app.cfg.AllowedMemosURLs = []string{"https://memos.example.com"}
++	resp := e.postForm(t, "/login", url.Values{"server": {"http://evil.example"}, "username": {"a"}, "password": {"b"}}, nil)
++	resp.Body.Close()
++	if users, _ := e.store.ListUsersForTest(); len(users) != 0 || resp.StatusCode == http.StatusSeeOther {
++		t.Fatal("signed in to a server outside the allowlist")
++	}
++}
++
++func TestNormalizeServerURL(t *testing.T) {
++	for in, want := range map[string]string{
++		"Memos.Example.com/":             "https://memos.example.com",
++		"https://memos.example.com.:443": "https://memos.example.com",
++		"http://memos:5230/sub/":         "http://memos:5230/sub",
++		"ftp://memos":                    "",
++		"http://user:pw@memos":           "",
++		"javascript:alert(1)":            "",
++	} {
++		if got, _ := config.NormalizeServerURL(in); got != want {
++			t.Errorf("%q: got %q, want %q", in, got, want)
++		}
++	}
++}
+diff --git a/internal/web/settings.go b/internal/web/settings.go
+index 1defafe..95cfda0 100644
+--- a/internal/web/settings.go
++++ b/internal/web/settings.go
+@@ -1,8 +1,13 @@
+ package web
+ 
+ import (
++	"context"
+ 	"net/http"
+ 	"slices"
++	"strconv"
++	"strings"
++
++	"memos-book-club/internal/books"
+ )
+ 
+ var themes = []string{"system", "light", "dark", "paper"}
+@@ -16,28 +21,91 @@ func theme(r *http.Request) string {
+ 	return c.Value
+ }
+ 
++var (
++	visibilities = []string{"SPACE", "PRIVATE", "PROTECTED", "PUBLIC"}
++	syncChoices  = []int{5, 15, 30, 60, 0} // minutes; 0 is off
++)
++
++// lookupCtx adds the user's own Google Books key, if they saved one.
++func (s *Server) lookupCtx(r *http.Request) context.Context {
++	u := userFromCtx(r.Context())
++	if u == nil || len(u.GoogleKeyEncrypted) == 0 {
++		return r.Context()
++	}
++	key, err := s.crypto.DecryptToken(u.GoogleKeyEncrypted, u.ID)
++	if err != nil {
++		return r.Context()
++	}
++	return books.WithGoogleKey(r.Context(), string(key))
++}
++
+ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+ 	cur := theme(r)
+ 	if cur == "" {
+ 		cur = "system"
+ 	}
++	u := userFromCtx(r.Context())
+ 	s.render(w, r, "settings", pageData{Title: "Settings", Data: map[string]any{
+-		"Themes": themes, "Theme": cur, "WantList": userFromCtx(r.Context()).WantListEnabled}})
++		"Themes": themes, "Theme": cur, "WantList": u.WantListEnabled,
++		"Visibilities": visibilities, "Visibility": u.Visibility,
++		"HasGoogleKey": len(u.GoogleKeyEncrypted) > 0,
++		"Live":         u.LiveUpdates, "SyncChoices": syncChoices, "SyncMinutes": u.SyncMinutes}})
+ }
+ 
+ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
+-	uid := userFromCtx(r.Context()).ID
++	u := userFromCtx(r.Context())
++	fail := func(err error) {
++		s.logger.Error("save settings", "err", err)
++		s.renderError(w, r, http.StatusInternalServerError, "Could not save settings.")
++	}
+ 	if v := r.FormValue("theme"); slices.Contains(themes, v) {
+ 		http.SetCookie(w, &http.Cookie{Name: "theme", Value: v, Path: "/", MaxAge: 365 * 24 * 3600,
+-			HttpOnly: true, Secure: s.cfg.CookieSecure, SameSite: http.SameSiteLaxMode})
++			HttpOnly: true, Secure: s.secure(r), SameSite: http.SameSiteLaxMode})
++	}
++	if v := r.FormValue("visibility"); slices.Contains(visibilities, v) {
++		if err := s.store.SetUserVisibility(r.Context(), u.ID, v); err != nil {
++			fail(err)
++			return
++		}
+ 	}
++
++	// The saved key is never sent back, so an empty field keeps it.
++	key := strings.TrimSpace(r.PostFormValue("google_key"))
++	if remove := r.PostFormValue("remove_google_key") != ""; remove || key != "" {
++		var ct []byte
++		if !remove {
++			var err error
++			if ct, err = s.crypto.EncryptToken([]byte(key), u.ID); err != nil {
++				fail(err)
++				return
++			}
++		}
++		if err := s.store.SetGoogleKey(r.Context(), u.ID, ct); err != nil {
++			fail(err)
++			return
++		}
++	}
++
++	minutes, err := strconv.Atoi(r.FormValue("sync_minutes"))
++	if err != nil || !slices.Contains(syncChoices, minutes) {
++		minutes = u.SyncMinutes
++	}
++	live := r.FormValue("live_updates") != ""
++	if err := s.store.SetSyncSettings(r.Context(), u.ID, live, minutes); err != nil {
++		fail(err)
++		return
++	}
++	if !live {
++		s.stopLive(u.ID)
++	}
++
+ 	on := r.FormValue("want_list") != ""
+-	if err := s.store.SetWantListEnabled(r.Context(), uid, on); err != nil {
+-		s.renderError(w, r, 500, "Could not save settings.")
++	if err := s.store.SetWantListEnabled(r.Context(), u.ID, on); err != nil {
++		fail(err)
+ 		return
+ 	}
+ 	if on {
+-		s.queueList(uid)
++		s.queueList(u.ID)
+ 	}
+ 	http.Redirect(w, r, "/settings", http.StatusSeeOther)
+ }
+diff --git a/internal/web/space_handlers.go b/internal/web/space_handlers.go
+index 800e756..5ed43fb 100644
+--- a/internal/web/space_handlers.go
++++ b/internal/web/space_handlers.go
+@@ -16,7 +16,7 @@ func (s *Server) handleOnboardingSpacePage(w http.ResponseWriter, r *http.Reques
+ 	if !ok {
+ 		return
+ 	}
+-	spaces, err := s.memos.ListSpaces(r.Context(), tok)
++	spaces, err := s.memosFor(user).ListSpaces(r.Context(), tok)
+ 	if err != nil {
+ 		s.handleMemosError(w, r, err)
+ 		return
+@@ -49,7 +49,7 @@ func (s *Server) handleOnboardingSpacePost(w http.ResponseWriter, r *http.Reques
+ 			return
+ 		}
+ 		// Accept only a space Memos says this user belongs to.
+-		mine, err := s.memos.ListSpaces(r.Context(), tok)
++		mine, err := s.memosFor(user).ListSpaces(r.Context(), tok)
+ 		if err != nil {
+ 			s.handleMemosError(w, r, err)
+ 			return
+@@ -79,7 +79,7 @@ func (s *Server) handleOnboardingSpacePost(w http.ResponseWriter, r *http.Reques
+ 			return
+ 		}
+ 		// Reuse if a space with the same title already exists.
+-		existing, err := s.memos.ListSpaces(r.Context(), tok)
++		existing, err := s.memosFor(user).ListSpaces(r.Context(), tok)
+ 		if err != nil {
+ 			s.handleMemosError(w, r, err)
+ 			return
+@@ -95,7 +95,7 @@ func (s *Server) handleOnboardingSpacePost(w http.ResponseWriter, r *http.Reques
+ 				return
+ 			}
+ 		}
+-		sp, err := s.memos.CreateSpace(r.Context(), tok, title, desc)
++		sp, err := s.memosFor(user).CreateSpace(r.Context(), tok, title, desc)
+ 		if err != nil {
+ 			s.handleMemosError(w, r, err)
+ 			return
+@@ -156,7 +156,7 @@ func (s *Server) handleSpacesList(w http.ResponseWriter, r *http.Request) {
+ 	if !ok {
+ 		return
+ 	}
+-	spaces, err := s.memos.ListSpaces(r.Context(), tok)
++	spaces, err := s.memosFor(user).ListSpaces(r.Context(), tok)
+ 	if err != nil {
+ 		s.handleMemosError(w, r, err)
+ 		return
+@@ -189,12 +189,12 @@ func (s *Server) handleSpaceDetail(w http.ResponseWriter, r *http.Request) {
+ 	if !ok {
+ 		return
+ 	}
+-	sp, err := s.memos.GetSpace(r.Context(), tok, name)
++	sp, err := s.memosFor(user).GetSpace(r.Context(), tok, name)
+ 	if err != nil {
+ 		s.handleMemosError(w, r, err)
+ 		return
+ 	}
+-	members, err := s.memos.ListMembers(r.Context(), tok, name)
++	members, err := s.memosFor(user).ListMembers(r.Context(), tok, name)
+ 	if errors.Is(err, memos.ErrUnauthorized) {
+ 		s.handleMemosError(w, r, err)
+ 		return
+@@ -212,7 +212,7 @@ func (s *Server) handleSpaceDetail(w http.ResponseWriter, r *http.Request) {
+ }
+ 
+ func (s *Server) handleSpaceUpdate(w http.ResponseWriter, r *http.Request) {
+-	tok, _, ok := s.userToken(w, r)
++	tok, user, ok := s.userToken(w, r)
+ 	if !ok {
+ 		return
+ 	}
+@@ -226,7 +226,7 @@ func (s *Server) handleSpaceUpdate(w http.ResponseWriter, r *http.Request) {
+ 		s.renderError(w, r, http.StatusBadRequest, "Title is required; title and description have length limits.")
+ 		return
+ 	}
+-	if _, err := s.memos.PatchSpace(r.Context(), tok, name, title, desc); err != nil {
++	if _, err := s.memosFor(user).PatchSpace(r.Context(), tok, name, title, desc); err != nil {
+ 		s.handleMemosError(w, r, err)
+ 		return
+ 	}
+@@ -243,7 +243,7 @@ func (s *Server) handleSpaceSelect(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	// GetSpace succeeds only for members.
+-	if _, err := s.memos.GetSpace(r.Context(), tok, name); err != nil {
++	if _, err := s.memosFor(user).GetSpace(r.Context(), tok, name); err != nil {
+ 		s.handleMemosError(w, r, err)
+ 		return
+ 	}
+diff --git a/internal/web/sync.go b/internal/web/sync.go
+index 60dde5a..50738b8 100644
+--- a/internal/web/sync.go
++++ b/internal/web/sync.go
+@@ -77,7 +77,7 @@ func (s *Server) reconcile(ctx context.Context, user *store.User, token string,
+ 	if name == "" {
+ 		name = "memos/" + b.MemoID
+ 	}
+-	remote, err := s.memos.GetMemo(ctx, token, name)
++	remote, err := s.memosFor(user).GetMemo(ctx, token, name)
+ 	if statusOf(err) == http.StatusNotFound {
+ 		if b.MemoName != "" {
+ 			b.SyncState = "deleted in Memos"
+@@ -88,7 +88,7 @@ func (s *Server) reconcile(ctx context.Context, user *store.User, token string,
+ 			return nil, nil
+ 		}
+ 		content := books.Memo(*b)
+-		m, err := s.memos.CreateMemo(ctx, token, b.MemoID, content, user.Visibility, user.Space)
++		m, err := s.memosFor(user).CreateMemo(ctx, token, b.MemoID, content, user.Visibility, user.Space)
+ 		if err != nil {
+ 			return nil, err
+ 		}
+@@ -137,7 +137,7 @@ func (s *Server) reconcile(ctx context.Context, user *store.User, token string,
+ 	content := remote.Content
+ 	if push {
+ 		content = books.Patch(content, merged)
+-		if err := s.memos.UpdateMemo(ctx, token, name, content); err != nil {
++		if err := s.memosFor(user).UpdateMemo(ctx, token, name, content); err != nil {
+ 			return nil, err
+ 		}
+ 	}
+@@ -184,8 +184,20 @@ func (s *Server) syncOne(ctx context.Context, userID, bookID int64) bool {
+ 	return true
+ }
+ 
+-// RunSync follows live updates, and also polls as a backup: every 5 minutes,
+-// or every 30 for users whose live stream is up.
++// pollDue applies the user's background check interval. A live stream makes
++// checks less urgent, so then they are at least 30 minutes apart.
++func pollDue(minutes int, live bool, since time.Duration) bool {
++	if minutes <= 0 {
++		return false
++	}
++	if live {
++		minutes = max(minutes, 30)
++	}
++	return since >= time.Duration(minutes)*time.Minute
++}
++
++// RunSync follows live updates, and also polls as a backup, at each user's
++// chosen interval.
+ func (s *Server) RunSync(ctx context.Context) {
+ 	go s.watch(ctx)
+ 	last := map[int64]time.Time{}
+@@ -202,7 +214,12 @@ func (s *Server) RunSync(ctx context.Context) {
+ 			s.logger.Error("sync users", "err", err)
+ 		}
+ 		for _, id := range ids {
+-			if _, live := s.live.Load(id); live && time.Since(last[id]) < 30*time.Minute {
++			u, err := s.store.GetUser(ctx, id)
++			if err != nil {
++				continue
++			}
++			_, live := s.live.Load(id)
++			if !pollDue(u.SyncMinutes, live, time.Since(last[id])) {
+ 				continue
+ 			}
+ 			last[id] = time.Now()
+diff --git a/internal/web/wantlist.go b/internal/web/wantlist.go
+index 4a773c7..743e59a 100644
+--- a/internal/web/wantlist.go
++++ b/internal/web/wantlist.go
+@@ -72,11 +72,11 @@ func (s *Server) writeList(ctx context.Context, user *store.User, token string)
+ 		if name == "" {
+ 			name = "memos/" + m.MemoID // the create reply may have been lost
+ 		}
+-		remote, err := s.memos.GetMemo(ctx, token, name)
++		remote, err := s.memosFor(user).GetMemo(ctx, token, name)
+ 		switch {
+ 		case err == nil:
+ 			if !sameList(remote.Content, content) {
+-				if err := s.memos.UpdateMemo(ctx, token, name, content); err != nil {
++				if err := s.memosFor(user).UpdateMemo(ctx, token, name, content); err != nil {
+ 					return err
+ 				}
+ 			}
+@@ -97,7 +97,7 @@ func (s *Server) writeList(ctx context.Context, user *store.User, token string)
+ 			return err
+ 		}
+ 	}
+-	created, err := s.memos.CreateMemo(ctx, token, m.MemoID, content, user.Visibility, user.Space)
++	created, err := s.memosFor(user).CreateMemo(ctx, token, m.MemoID, content, user.Visibility, user.Space)
+ 	if err != nil {
+ 		return err
+ 	}
+diff --git a/internal/web/web_test.go b/internal/web/web_test.go
+index 052afdd..4a6c133 100644
+--- a/internal/web/web_test.go
++++ b/internal/web/web_test.go
+@@ -55,6 +55,7 @@ func TestLogin_RateLimitsAfter5Failures(t *testing.T) {
+ 	env := newTestEnv(t)
+ 	for i := 0; i < 5; i++ {
+ 		resp := env.postForm(t, "/login", url.Values{
++			"server":   {env.memos.URL},
+ 			"username": {"steven"},
+ 			"password": {"wrong"},
+ 		}, nil)
+@@ -64,6 +65,7 @@ func TestLogin_RateLimitsAfter5Failures(t *testing.T) {
+ 		}
+ 	}
+ 	resp := env.postForm(t, "/login", url.Values{
++		"server":   {env.memos.URL},
+ 		"username": {"steven"},
+ 		"password": {"wrong"},
+ 	}, nil)
+@@ -162,6 +164,7 @@ func TestSessionRotation_LoginChangesCookie(t *testing.T) {
+ 	resp.Body.Close()
+ 
+ 	resp = env.postForm(t, "/login", url.Values{
++		"server":   {env.memos.URL},
+ 		"username": {"steven"},
+ 		"password": {"secret"},
+ 	}, nil)
+diff --git a/portainer-compose.yml b/portainer-compose.yml
+index 79625ed..386d5e7 100644
+--- a/portainer-compose.yml
++++ b/portainer-compose.yml
+@@ -6,9 +6,10 @@ services:
+     ports:
+       - "8080:8080"
+     environment:
+-      MEMOS_URL: ${MEMOS_URL:-http://memos:5230}
+-      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required}
+-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
++      MEMOS_URL: ${MEMOS_URL:-}
++      ALLOWED_MEMOS_URLS: ${ALLOWED_MEMOS_URLS:-}
++      SECRET_KEY: ${SECRET_KEY:-}
++      COOKIE_SECURE: ${COOKIE_SECURE:-}
+       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+       GOOGLE_BOOKS_KEY: ${GOOGLE_BOOKS_KEY:-}
+     volumes:
+@@ -28,7 +29,7 @@ services:
+       start_period: 5s
+ 
+   # Already run Memos? Delete this service and the memos-data volume below,
+-  # and set MEMOS_URL to your own server.
++  # and enter your own server when signing in.
+   memos:
+     image: neosmemo/memos:26.11.3
+     restart: unless-stopped
+diff --git a/web/templates/login.html b/web/templates/login.html
+index abd0784..69beef7 100644
+--- a/web/templates/login.html
++++ b/web/templates/login.html
+@@ -13,6 +13,10 @@
+   <h2>Username &amp; password</h2>
+   <form method="post" action="/login">
+     <input type="hidden" name="_token" value="{{.CSRFToken}}">
++    <label>
++      Memos server
++      <input type="text" name="server" value="{{.Data.Server}}" placeholder="https://memos.example.com" inputmode="url" autocapitalize="off" spellcheck="false" required>
++    </label>
+     <label>
+       Username
+       <input type="text" name="username" autocomplete="username" required>
+@@ -30,6 +34,10 @@
+   <p class="muted">Needed if you use SSO or have a pre-existing token.</p>
+   <form method="post" action="/login/token">
+     <input type="hidden" name="_token" value="{{.CSRFToken}}">
++    <label>
++      Memos server
++      <input type="text" name="server" value="{{.Data.Server}}" placeholder="https://memos.example.com" inputmode="url" autocapitalize="off" spellcheck="false" required>
++    </label>
+     <label>
+       Token
+       <input type="password" name="token" autocomplete="off" required>
+diff --git a/web/templates/settings.html b/web/templates/settings.html
+index a003847..d162e06 100644
+--- a/web/templates/settings.html
++++ b/web/templates/settings.html
+@@ -5,6 +5,13 @@
+   <label>Theme <select name="theme">{{range .Data.Themes}}<option value="{{.}}"{{if eq . $.Data.Theme}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+   <label><input type="checkbox" name="want_list"{{if .Data.WantList}} checked{{end}}> Keep a "Want to Read" memo</label>
+   <p class="muted">Space members may be able to see it. Edits made to it in Memos are overwritten. Turning this off leaves the memo as it is.</p>
++  <label>Who can see new book memos <select name="visibility">{{range .Data.Visibilities}}<option value="{{.}}"{{if eq . $.Data.Visibility}} selected{{end}}>{{.}}</option>{{end}}</select></label>
++  <p class="muted">SPACE: space members. PRIVATE: only you. PROTECTED: signed-in users. PUBLIC: anyone with the link. Existing memos keep their setting; change those in Memos.</p>
++  <label><input type="checkbox" name="live_updates"{{if .Data.Live}} checked{{end}}> Live updates from Memos</label>
++  <label>Background check <select name="sync_minutes">{{range .Data.SyncChoices}}<option value="{{.}}"{{if eq . $.Data.SyncMinutes}} selected{{end}}>{{if eq . 0}}Off{{else}}Every {{.}} minutes{{end}}</option>{{end}}</select></label>
++  <p class="muted">With live updates on, checks are at least 30 minutes apart. With both off, use "Sync now".</p>
++  <label>Google Books API key (optional) <input type="password" name="google_key" autocomplete="off" placeholder="{{if .Data.HasGoogleKey}}Saved; leave empty to keep it{{end}}"></label>
++  {{if .Data.HasGoogleKey}}<label><input type="checkbox" name="remove_google_key"> Remove my saved key</label>{{end}}
+   <button class="button primary">Save settings</button>
+ </form>
+ {{end}}
