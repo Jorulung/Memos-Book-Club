@@ -469,6 +469,19 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	s.renderLibrary(w, r, syncMessage(r.URL.Query()))
 }
 
+func sortBooks(list []books.Book, by string) {
+	text := func(a, b string) int { return cmp.Compare(strings.ToLower(a), strings.ToLower(b)) }
+	less := map[string]func(a, b books.Book) int{
+		"added":  func(a, b books.Book) int { return cmp.Compare(b.ID, a.ID) },
+		"title":  func(a, b books.Book) int { return text(a.Title, b.Title) },
+		"author": func(a, b books.Book) int { return text(a.Authors, b.Authors) },
+		"rating": func(a, b books.Book) int { return cmp.Compare(b.Rating, a.Rating) },
+	}[by]
+	if less != nil {
+		slices.SortStableFunc(list, less)
+	}
+}
+
 func (s *Server) renderLibrary(w http.ResponseWriter, r *http.Request, message string) {
 	uid := userFromCtx(r.Context()).ID
 	// Opening the library fetches new memos, at most once a minute.
@@ -486,10 +499,23 @@ func (s *Server) renderLibrary(w http.ResponseWriter, r *http.Request, message s
 	q, tab := r.URL.Query().Get("q"), r.URL.Query().Get("tab")
 	status, owned := r.URL.Query().Get("status"), r.URL.Query().Get("owned") != ""
 	all = slices.DeleteFunc(all, func(b books.Book) bool {
-		return !matches(b, q) || (status != "" && b.Status != status) || (owned && !b.Owned) || (tab == "owned" && !b.Owned) || (tab == "read" && b.Status != "finished")
+		return !matches(b, q) || (status != "" && b.Status != status) || (owned && !b.Owned) || (tab == "owned" && !b.Owned) || (tab == "read" && b.Status != "finished") ||
+			(tab == "reading" && b.Status != "reading") || (tab == "to-read" && b.Status != "to-read")
 	})
-	s.render(w, r, "library", pageData{Title: "Library", Data: map[string]any{"Books": all, "Q": q, "Tab": tab, "Status": status, "Owned": owned, "Statuses": books.Statuses, "Back": backTo(r.URL.RequestURI()),
-		"Tabs": [][]string{{"", "All"}, {"owned", "Owned"}, {"read", "Read"}}, "Message": message}})
+	sort := r.URL.Query().Get("sort")
+	sortBooks(all, sort)
+	// The chosen view is remembered in a cookie.
+	view := r.URL.Query().Get("view")
+	if view == "grid" || view == "list" {
+		http.SetCookie(w, &http.Cookie{Name: "view", Value: view, Path: "/", MaxAge: 31536000, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	} else if c, err := r.Cookie("view"); err == nil && c.Value == "list" {
+		view = "list"
+	} else {
+		view = "grid"
+	}
+	s.render(w, r, "library", pageData{Title: "Library", Data: map[string]any{"Books": all, "Q": q, "Tab": tab, "Status": status, "Owned": owned, "Sort": sort, "View": view,
+		"Sorts": [][]string{{"", "Default order"}, {"added", "Recently added"}, {"title", "Title"}, {"author", "Author"}, {"rating", "Highest rated"}}, "Back": backTo(r.URL.RequestURI()),
+		"Tabs": [][]string{{"", "All"}, {"reading", "Reading"}, {"to-read", "To read"}, {"read", "Read"}, {"owned", "Owned"}}, "Message": message}})
 }
 
 func (s *Server) handleWant(w http.ResponseWriter, r *http.Request) {

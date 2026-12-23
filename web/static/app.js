@@ -1,6 +1,11 @@
 // Tells the server the browser's time zone, so "today" is right.
 document.cookie = 'tz=' + Intl.DateTimeFormat().resolvedOptions().timeZone + '; path=/; max-age=31536000; SameSite=Lax';
 
+// Choosing a sort order applies it right away.
+document.addEventListener('change', (event) => {
+  if (event.target.matches('select[data-autosubmit]')) event.target.form.requestSubmit();
+});
+
 // Buttons show that something is happening while the page loads.
 document.addEventListener('submit', (event) => {
   const button = event.submitter;
