@@ -41,6 +41,7 @@ var templateFuncs = template.FuncMap{
 		n = min(max(n, 0), 5)
 		return strings.Repeat("★", n) + strings.Repeat("☆", 5-n)
 	},
+	"lower":      strings.ToLower,
 	"cssVersion": func() string { return cssVersion },
 	// spaceID and username drop the resource prefix Memos puts on names.
 	"spaceID":  func(name string) string { return strings.TrimPrefix(name, "spaces/") },
