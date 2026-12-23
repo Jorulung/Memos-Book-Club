@@ -38,6 +38,14 @@ func (f *fakeMemosForWeb) Handler() http.Handler {
 	mux.HandleFunc("/api/spaces", f.handleSpaces)
 	mux.HandleFunc("/api/spaces/", f.handleSpace)
 	mux.HandleFunc("/api/memos", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			found := []map[string]string{}
+			if f.list != "" && strings.Contains(r.URL.Query().Get("filter"), "want-to-read") {
+				found = append(found, map[string]string{"name": "memos/" + f.listID, "content": f.list, "creator": "users/1"})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"memos": found})
+			return
+		}
 		var in struct{ Content string }
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		if strings.HasPrefix(in.Content, "## Want to Read") {

@@ -37,7 +37,12 @@ func (c *Client) UpdateMemo(ctx context.Context, token, name, content string) er
 
 // ListBookMemos returns the user's own #book memos in a space.
 func (c *Client) ListBookMemos(ctx context.Context, token, space, creator string) ([]Memo, error) {
-	q := url.Values{"pageSize": {"100"}, "filter": {`space == ` + strconv.Quote(space) + ` && tags.exists(t, t == "book")`}}
+	return c.ListTaggedMemos(ctx, token, space, creator, "book")
+}
+
+// ListTaggedMemos returns the creator's memos in a space that carry the tag.
+func (c *Client) ListTaggedMemos(ctx context.Context, token, space, creator, tag string) ([]Memo, error) {
+	q := url.Values{"pageSize": {"100"}, "filter": {`space == ` + strconv.Quote(space) + ` && tags.exists(t, t == ` + strconv.Quote(tag) + `)`}}
 	var all []Memo
 	for range maxPages {
 		var resp struct {
