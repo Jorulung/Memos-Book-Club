@@ -45,16 +45,16 @@ docker compose --profile with-memos up -d    # bundled Memos
 ## 5. Configuration
 | Variable | Required | Meaning |
 |---|---|---|
-| `MEMOS_URL` | yes | Server-side only. Must be `http://` or `https://`, no userinfo. Bundled: `http://memos:5230` |
-| `SECRET_KEY` | yes | **At least 32 random bytes.** Used only as HKDF input, never directly as a cipher key |
+| `MEMOS_URL` | no | Default for the sign-in server field. Must be `http://` or `https://`, no userinfo. Bundled: `http://memos:5230` |
+| `SECRET_KEY` | no, generated in `DATA_DIR/secret.key` | **At least 32 random bytes.** Used only as HKDF input, never directly as a cipher key |
 | `DATA_DIR` | no | Default `/app/data`. Created `0700`; DB and covers inside are `0600` |
-| `COOKIE_SECURE` | no | Default `true` |
+| `COOKIE_SECURE` | no | Default empty: detect HTTPS per request (`r.TLS` or `X-Forwarded-Proto`) |
 | `MEMOS_PUBLIC_URL` | no | Browser address for "Open in Memos" links. Default `MEMOS_URL`. Must be `http(s)` |
 | `TRUSTED_PROXY_CIDRS` | no | Comma-separated CIDRs allowed to set `X-Forwarded-Proto`. Default empty (trust nothing) |
 | `GOOGLE_BOOKS_KEY` | no | Optional Google Books fallback key. Never logged, never sent to the browser |
 
 Rules:
-- `MEMOS_URL` and `MEMOS_PUBLIC_URL` are set only by the server owner, never from the browser. Reject `javascript:`, `data:`, and URLs with credentials.
+- Users enter their Memos server at sign-in; accounts are keyed on server and username. `ALLOWED_MEMOS_URLS` (optional) restricts the choice. Reject non-`http(s)` URLs, URLs with credentials and link-local addresses.
 - Inside Docker, `localhost` means the container itself. Document this (`http://memos:5230` for bundled).
 - If `COOKIE_SECURE=true` and the request is plain HTTP **and the proxy is not trusted**, show a clear banner explaining `COOKIE_SECURE=false` for local testing or to serve over HTTPS. Do not fail login silently.
 - Trust `X-Forwarded-Proto` only when the peer is inside `TRUSTED_PROXY_CIDRS`.
@@ -64,7 +64,7 @@ Rules:
 
 ### 6.1 Login
 - Sign in with Memos username and password, or paste a personal access token (needed for SSO users).
-- After password sign-in, create a personal access token named `Book Tracker`. **Never store or log the password.** Send it only to `MEMOS_URL /api/auth/signin` over TLS; do not follow redirects on the auth call.
+- After password sign-in, create a personal access token named `Book Tracker`. **Never store or log the password.** Send it only to `/api/auth/signin` on the chosen server; do not follow redirects on the auth call.
 - Reuse a working stored token instead of creating one at each login.
 - Logout ends this device's session only. A separate "Disconnect Memos" action revokes the app's token and stops syncing. If the revoke call fails, clear the token locally anyway and warn.
 - Sessions last 30 days, renewed on use, with an **absolute cap of 90 days**. Rotate the session ID on login and on any privilege change (session-fixation defence).
@@ -195,7 +195,7 @@ Check https://usememos.com/docs/api/latest and the server's version before chang
 - Default visibility is `SPACE` (space members). The user may choose `PRIVATE`, `PROTECTED` or `PUBLIC`.
 - `SPACE` visibility requires the memo to be in a space, so require a space before syncing.
 - Tell the user that space members can read their ratings and notes.
-- The HTTP client must use TLS verification, a 10s timeout, and reject redirects to non-`MEMOS_URL` hosts.
+- The HTTP client must use TLS verification, a 10s timeout, and reject redirects to other hosts than the chosen server.
 - Cap response bodies (5 MB). Never treat a non-2xx response or timeout as a deletion.
 
 ## 9. Memo format

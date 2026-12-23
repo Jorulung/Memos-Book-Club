@@ -85,7 +85,7 @@ func (s *Server) maxBodyMiddleware(limit int64) func(http.Handler) http.Handler 
 
 func (s *Server) sessionMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(s.cookieName())
+		c, err := r.Cookie(s.cookieName(r))
 		if err != nil || c.Value == "" || r.URL.Path == "/healthz" || strings.HasPrefix(r.URL.Path, "/static/") {
 			next.ServeHTTP(w, r)
 			return
@@ -103,7 +103,7 @@ func (s *Server) sessionMiddleware(next http.Handler) http.Handler {
 		// Renew the cookie along with the row, or the browser drops it 30 days
 		// after login however often it is used.
 		if isSafeMethod(r.Method) {
-			s.setSessionCookie(w, c.Value, int(time.Until(sess.ExpiresAt).Seconds()))
+			s.setSessionCookie(w, r, c.Value, int(time.Until(sess.ExpiresAt).Seconds()))
 		}
 		ctx := context.WithValue(r.Context(), ctxSession, sess)
 		ctx = context.WithValue(ctx, ctxUser, user)
@@ -161,8 +161,19 @@ func userFromCtx(ctx context.Context) *store.User {
 	return nil
 }
 
-func (s *Server) cookieName() string {
-	if s.cfg.CookieSecure {
+// secure reports whether cookies for this request are HTTPS-only. In automatic
+// mode X-Forwarded-Proto is believed from any peer: it only affects the cookies
+// of the request that carries it.
+func (s *Server) secure(r *http.Request) bool {
+	if !s.cfg.CookieAuto {
+		return s.cfg.CookieSecure
+	}
+	proto, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Proto"), ",")
+	return r.TLS != nil || strings.EqualFold(strings.TrimSpace(proto), "https")
+}
+
+func (s *Server) cookieName(r *http.Request) string {
+	if s.secure(r) {
 		return "__Host-btsession"
 	}
 	return "btsession"
@@ -202,13 +213,13 @@ func (s *Server) currentCSRF(r *http.Request) string {
 	return ""
 }
 
-func (s *Server) setSessionCookie(w http.ResponseWriter, value string, maxAge int) {
+func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     s.cookieName(),
+		Name:     s.cookieName(r),
 		Value:    value,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   s.cfg.CookieSecure,
+		Secure:   s.secure(r),
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   maxAge,
 	})

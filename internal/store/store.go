@@ -61,7 +61,6 @@ func Open(dataDir string) (*Store, error) {
 
 	for _, pragma := range []string{
 		`PRAGMA journal_mode=WAL`,
-		`PRAGMA foreign_keys=ON`,
 		`PRAGMA busy_timeout=5000`,
 	} {
 		if _, err := db.Exec(pragma); err != nil {
@@ -73,6 +72,27 @@ func Open(dataDir string) (*Store, error) {
 	if _, err := db.Exec(schemaSQL); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("schema: %w", err)
+	}
+
+	// Must run while foreign keys are off, or dropping the old users table
+	// would delete every book with it.
+	if err := addServerColumn(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate users: %w", err)
+	}
+	for _, c := range [][2]string{
+		{"google_key_encrypted", "BLOB"},
+		{"live_updates", "INTEGER NOT NULL DEFAULT 1"},
+		{"sync_minutes", "INTEGER NOT NULL DEFAULT 5"},
+	} {
+		if err := addColumn(db, c[0], c[1]); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("add column %s: %w", c[0], err)
+		}
+	}
+	if _, err := db.Exec(`PRAGMA foreign_keys=ON`); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("foreign keys: %w", err)
 	}
 
 	// Earlier builds could not read Memos' current-user response and filed
@@ -89,6 +109,77 @@ func Open(dataDir string) (*Store, error) {
 		_ = os.Chmod(dbPath+suffix, 0o600)
 	}
 	return s, nil
+}
+
+// addServerColumn rebuilds a users table from before per-user servers, so
+// that accounts are unique per server and username.
+func addServerColumn(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = 'server'`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	const cols = `id, memos_user, token_encrypted, token_name, app_created_token,
+		space, visibility, tz, want_list_enabled, created_at, updated_at`
+	for _, q := range []string{
+		`CREATE TABLE users_new (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			server TEXT NOT NULL DEFAULT '',
+			memos_user TEXT NOT NULL,
+			token_encrypted BLOB,
+			token_name TEXT NOT NULL DEFAULT '',
+			app_created_token INTEGER NOT NULL DEFAULT 0,
+			space TEXT NOT NULL DEFAULT '',
+			visibility TEXT NOT NULL DEFAULT 'SPACE',
+			tz TEXT NOT NULL DEFAULT 'UTC',
+			want_list_enabled INTEGER NOT NULL DEFAULT 1,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL,
+			UNIQUE(server, memos_user))`,
+		`INSERT INTO users_new (` + cols + `) SELECT ` + cols + ` FROM users`,
+		`DROP TABLE users`,
+		`ALTER TABLE users_new RENAME TO users`,
+	} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// AssignServer gives accounts from before per-user servers their server. An
+// account that already exists on that server is left alone.
+func (s *Store) AssignServer(ctx context.Context, server string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE OR IGNORE users SET server = ? WHERE server = ''`, server)
+	return err
+}
+
+// addColumn adds a users column unless it is already there.
+func addColumn(db *sql.DB, name, def string) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('users') WHERE name = ?`, name).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	_, err := db.Exec("ALTER TABLE users ADD COLUMN " + name + " " + def)
+	return err
+}
+
+// SetSyncSettings stores how a user's library follows Memos.
+func (s *Store) SetSyncSettings(ctx context.Context, userID int64, live bool, minutes int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET live_updates = ?, sync_minutes = ?, updated_at = ? WHERE id = ?`,
+		boolToInt(live), minutes, time.Now().Unix(), userID)
+	return err
+}
+
+// SetGoogleKey stores a user's encrypted Google Books key; nil removes it.
+func (s *Store) SetGoogleKey(ctx context.Context, userID int64, ct []byte) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET google_key_encrypted = ?, updated_at = ? WHERE id = ?`,
+		ct, time.Now().Unix(), userID)
+	return err
 }
 
 // renameOldDB moves a database and its journal files, never over a newer one.
@@ -124,40 +215,46 @@ func (s *Store) Ping(ctx context.Context) error {
 // ---------- users ----------
 
 type User struct {
-	ID              int64
-	MemosUser       string
-	TokenEncrypted  []byte
-	TokenName       string
-	AppCreatedToken bool
-	Space           string
-	Visibility      string
-	TZ              string
-	WantListEnabled bool
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID                 int64
+	Server             string
+	MemosUser          string
+	TokenEncrypted     []byte
+	TokenName          string
+	AppCreatedToken    bool
+	Space              string
+	Visibility         string
+	TZ                 string
+	WantListEnabled    bool
+	GoogleKeyEncrypted []byte
+	LiveUpdates        bool
+	SyncMinutes        int
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (u *User) HasToken() bool { return len(u.TokenEncrypted) > 0 }
 
 func (s *Store) GetUser(ctx context.Context, id int64) (*User, error) {
 	row := s.db.QueryRowContext(ctx, `
-		SELECT id, memos_user, token_encrypted, token_name, app_created_token,
-		       space, visibility, tz, want_list_enabled, created_at, updated_at
+		SELECT id, server, memos_user, token_encrypted, token_name, app_created_token,
+		       space, visibility, tz, want_list_enabled, created_at, updated_at,
+		       google_key_encrypted, live_updates, sync_minutes
 		FROM users WHERE id = ?`, id)
 	return scanUser(row)
 }
 
-func (s *Store) GetUserByMemosUser(ctx context.Context, memosUser string) (*User, error) {
+func (s *Store) GetUserByMemosUser(ctx context.Context, server, memosUser string) (*User, error) {
 	row := s.db.QueryRowContext(ctx, `
-		SELECT id, memos_user, token_encrypted, token_name, app_created_token,
-		       space, visibility, tz, want_list_enabled, created_at, updated_at
-		FROM users WHERE memos_user = ?`, memosUser)
+		SELECT id, server, memos_user, token_encrypted, token_name, app_created_token,
+		       space, visibility, tz, want_list_enabled, created_at, updated_at,
+		       google_key_encrypted, live_updates, sync_minutes
+		FROM users WHERE server = ? AND memos_user = ?`, server, memosUser)
 	return scanUser(row)
 }
 
-func (s *Store) UpsertUser(ctx context.Context, memosUser string) (*User, error) {
+func (s *Store) UpsertUser(ctx context.Context, server, memosUser string) (*User, error) {
 	now := time.Now().Unix()
-	u, err := s.GetUserByMemosUser(ctx, memosUser)
+	u, err := s.GetUserByMemosUser(ctx, server, memosUser)
 	if err == nil {
 		return u, nil
 	}
@@ -166,11 +263,11 @@ func (s *Store) UpsertUser(ctx context.Context, memosUser string) (*User, error)
 	}
 	// Two first logins can race; the loser simply reads the winner's row.
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO users (memos_user, created_at, updated_at) VALUES (?, ?, ?)
-		ON CONFLICT(memos_user) DO NOTHING`, memosUser, now, now); err != nil {
+		INSERT INTO users (server, memos_user, created_at, updated_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT(server, memos_user) DO NOTHING`, server, memosUser, now, now); err != nil {
 		return nil, err
 	}
-	return s.GetUserByMemosUser(ctx, memosUser)
+	return s.GetUserByMemosUser(ctx, server, memosUser)
 }
 
 func (s *Store) SetUserToken(ctx context.Context, userID int64, ct []byte, name string, appCreated bool) error {
@@ -293,8 +390,9 @@ func scanUser(sc interface{ Scan(...any) error }) (*User, error) {
 	var createdUnix, updatedUnix int64
 	var tokenCT []byte
 	var appCreated int
-	err := sc.Scan(&u.ID, &u.MemosUser, &tokenCT, &u.TokenName, &appCreated,
-		&u.Space, &u.Visibility, &u.TZ, &u.WantListEnabled, &createdUnix, &updatedUnix)
+	err := sc.Scan(&u.ID, &u.Server, &u.MemosUser, &tokenCT, &u.TokenName, &appCreated,
+		&u.Space, &u.Visibility, &u.TZ, &u.WantListEnabled, &createdUnix, &updatedUnix,
+		&u.GoogleKeyEncrypted, &u.LiveUpdates, &u.SyncMinutes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -342,8 +440,9 @@ func contains(s, sub string) bool {
 
 func (s *Store) ListUsersForTest() ([]*User, error) {
 	rows, err := s.db.Query(`
-		SELECT id, memos_user, token_encrypted, token_name, app_created_token,
-		       space, visibility, tz, want_list_enabled, created_at, updated_at
+		SELECT id, server, memos_user, token_encrypted, token_name, app_created_token,
+		       space, visibility, tz, want_list_enabled, created_at, updated_at,
+		       google_key_encrypted, live_updates, sync_minutes
 		FROM users ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -355,8 +454,9 @@ func (s *Store) ListUsersForTest() ([]*User, error) {
 		var created, updated int64
 		var tok []byte
 		var appCreated int
-		if err := rows.Scan(&u.ID, &u.MemosUser, &tok, &u.TokenName, &appCreated,
-			&u.Space, &u.Visibility, &u.TZ, &u.WantListEnabled, &created, &updated); err != nil {
+		if err := rows.Scan(&u.ID, &u.Server, &u.MemosUser, &tok, &u.TokenName, &appCreated,
+			&u.Space, &u.Visibility, &u.TZ, &u.WantListEnabled, &created, &updated,
+			&u.GoogleKeyEncrypted, &u.LiveUpdates, &u.SyncMinutes); err != nil {
 			return nil, err
 		}
 		if len(tok) > 0 {

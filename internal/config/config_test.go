@@ -20,12 +20,12 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.MemosURL != "http://memos:5230" || c.MemosPublicURL != c.MemosURL || !c.CookieSecure || c.ListenPort() != "8080" {
+	if c.MemosURL != "http://memos:5230" || c.MemosPublicURL != c.MemosURL || !c.CookieAuto || c.ListenPort() != "8080" {
 		t.Errorf("defaults = %+v", c)
 	}
 
 	for _, bad := range [][2]string{
-		{"MEMOS_URL", ""},
+		{"ALLOWED_MEMOS_URLS", "ftp://memos"},
 		{"MEMOS_URL", "javascript:alert(1)"},
 		{"MEMOS_URL", "http://user:pw@memos"},
 		{"MEMOS_PUBLIC_URL", "data:text/html,x"},

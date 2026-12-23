@@ -40,6 +40,12 @@ func (s *Server) watchUser(parent context.Context, userID int64) {
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	s.liveCancel.Store(userID, cancel)
+	defer s.liveCancel.Delete(userID)
+	// Read again now that saving settings can cancel us.
+	if u, err := s.store.GetUser(ctx, userID); err != nil || !u.LiveUpdates {
+		return
+	}
 
 	// A buffer of one merges a burst of events into one sync.
 	changed := make(chan struct{}, 1)
@@ -84,7 +90,7 @@ func (s *Server) watchUser(parent context.Context, userID int64) {
 	}()
 
 	live := false
-	err = s.memos.Events(ctx, token, func() {
+	err = s.memosFor(user).Events(ctx, token, func() {
 		live = true
 		s.live.Store(userID, true)
 		signal() // catch up on anything missed while disconnected
@@ -94,6 +100,13 @@ func (s *Server) watchUser(parent context.Context, userID int64) {
 	<-done
 	if err != nil && parent.Err() == nil {
 		s.logger.Warn("live updates stopped", "user", userID, "was_connected", live, "status", statusOf(err))
+	}
+}
+
+// stopLive ends a user's live stream, if one is running.
+func (s *Server) stopLive(userID int64) {
+	if cancel, ok := s.liveCancel.Load(userID); ok {
+		cancel.(context.CancelFunc)()
 	}
 }
 

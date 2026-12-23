@@ -8,6 +8,7 @@ import (
 
 	"memos-book-club/internal/auth"
 	"memos-book-club/internal/config"
+	"memos-book-club/internal/memos"
 	"memos-book-club/internal/store"
 )
 
@@ -54,7 +55,8 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 // getToken returns the decrypted bearer token for the current user.
 // If decryption fails, the token is cleared and errTokenUndecrypt returned.
 func (s *Server) getToken(ctx context.Context, user *store.User) (string, error) {
-	if !user.HasToken() {
+	// The allowlist may have changed since this account signed in.
+	if !user.HasToken() || !s.cfg.ServerAllowed(user.Server) {
 		return "", errNoToken
 	}
 	pt, err := s.crypto.DecryptToken(user.TokenEncrypted, user.ID)
@@ -66,10 +68,20 @@ func (s *Server) getToken(ctx context.Context, user *store.User) (string, error)
 	return string(pt), nil
 }
 
+// memosFor returns a client for the user's server. Callers must hold a token
+// from getToken, which only succeeds for a valid, allowed server.
+func (s *Server) memosFor(user *store.User) *memos.Client {
+	c, err := memos.NewClient(user.Server, nil)
+	if err != nil {
+		panic(err) // unreachable: servers are normalized before they are stored
+	}
+	return c
+}
+
 // issueSession rotates any existing session and sets the new cookie.
 func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, userID int64) error {
 	// Delete any existing session (fixation defence).
-	if cookie, err := r.Cookie(s.cookieName()); err == nil && cookie.Value != "" {
+	if cookie, err := r.Cookie(s.cookieName(r)); err == nil && cookie.Value != "" {
 		_ = s.store.DeleteSession(r.Context(), hashSessionToken(cookie.Value))
 	}
 
@@ -80,7 +92,7 @@ func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, userID int
 	if err := s.store.CreateSession(r.Context(), hash, userID); err != nil {
 		return err
 	}
-	s.setSessionCookie(w, raw, int(store.SlidingExpiry.Seconds()))
+	s.setSessionCookie(w, r, raw, int(store.SlidingExpiry.Seconds()))
 	return nil
 }
 
@@ -105,7 +117,7 @@ func (s *Server) disconnected(w http.ResponseWriter, r *http.Request, userID int
 	if err := s.store.DeleteSessionsForUser(r.Context(), userID); err != nil {
 		s.logger.Error("delete sessions", "err", err)
 	}
-	s.setSessionCookie(w, "", -1)
+	s.setSessionCookie(w, r, "", -1)
 	http.Redirect(w, r, "/login?expired=1", http.StatusSeeOther)
 }
 
@@ -126,6 +138,9 @@ func (s *Server) handleLoginResult(w http.ResponseWriter, r *http.Request, user 
 // plainHTTPWarning returns a message to show when the cookie is secure and the
 // request is plain HTTP with no trusted proxy. Returns "" if not applicable.
 func (s *Server) plainHTTPWarning(r *http.Request) string {
+	if s.cfg.CookieAuto && !s.secure(r) {
+		return "This connection is not encrypted. Your password or token can be read on the network."
+	}
 	if !s.cfg.CookieSecure || r.TLS != nil {
 		return ""
 	}

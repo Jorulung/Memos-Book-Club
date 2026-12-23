@@ -12,7 +12,7 @@ func TestOpenKeepsOldDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.UpsertUser(t.Context(), "users/kept"); err != nil {
+	if _, err := st.UpsertUser(t.Context(), "http://memos", "users/kept"); err != nil {
 		t.Fatal(err)
 	}
 	st.Close()
@@ -24,7 +24,7 @@ func TestOpenKeepsOldDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	if _, err := st.GetUserByMemosUser(t.Context(), "users/kept"); err != nil {
+	if _, err := st.GetUserByMemosUser(t.Context(), "http://memos", "users/kept"); err != nil {
 		t.Fatal("data lost:", err)
 	}
 }

@@ -19,7 +19,7 @@ func (s *Server) importMemos(ctx context.Context, user *store.User, token string
 	if user.Space == "" {
 		return 0, 0, seen, nil
 	}
-	found, err := s.memos.ListBookMemos(ctx, token, user.Space, user.MemosUser)
+	found, err := s.memosFor(user).ListBookMemos(ctx, token, user.Space, user.MemosUser)
 	if err != nil {
 		return 0, 0, seen, err
 	}
