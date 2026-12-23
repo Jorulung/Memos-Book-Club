@@ -49,7 +49,6 @@ git clone <this repository> memos-book-club
 cd memos-book-club
 cp .env.example .env
 openssl rand -base64 48          # paste the result into SECRET_KEY in .env
-mkdir -p data && sudo chown -R 65532:65532 data
 ```
 
 Then choose where Memos runs, by editing `.env`:
@@ -73,6 +72,18 @@ For a quick test over plain HTTP, set `COOKIE_SECURE=false` in `.env`.
 
 Do not expose it to the internet unless you need to. Anyone with an account on your Memos server can
 sign in to the app.
+
+## Install with Portainer
+
+This uses the published image, so there is nothing to build.
+
+1. In Portainer, choose **Stacks**, then **Add stack**, then **Web editor**.
+2. Paste in the contents of [`portainer-compose.yml`](portainer-compose.yml).
+3. Under **Environment variables**, add `MEMOS_URL` and `SECRET_KEY`. Any random text of 32 characters
+   or more works as the key. Add `COOKIE_SECURE` = `false` only for testing over plain HTTP.
+4. Deploy the stack and open port 8080.
+
+This stack does not include Memos. To update, use **Update the stack** with image re-pulling turned on.
 
 ## First run
 
@@ -111,10 +122,17 @@ are not uploaded. Book memos include your notes, so anyone who can see the memo 
 
 ## Backups and updates
 
-`data/` holds encrypted Memos tokens, your library and your notes in plain text. Keep backups private,
-and keep a copy of `SECRET_KEY`: if it changes, everyone has to sign in again.
+The `bookclub-data` volume holds encrypted Memos tokens, your library and your notes in plain text.
+Keep backups private, and keep a copy of `SECRET_KEY`: if it changes, everyone has to sign in again.
 
-To update, back up `data/`, then:
+To back it up, stop the app and run:
+
+```sh
+docker run --rm -v bookclub-data:/data:ro -v "$PWD":/backup alpine \
+  tar czf /backup/bookclub-data.tar.gz -C /data .
+```
+
+To update, back up first, then:
 
 ```sh
 git pull

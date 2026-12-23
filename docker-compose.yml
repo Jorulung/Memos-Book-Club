@@ -14,7 +14,7 @@ services:
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
       GOOGLE_BOOKS_KEY: ${GOOGLE_BOOKS_KEY:-}
     volumes:
-      - ./data:/app/data
+      - bookclub-data:/app/data
     read_only: true
     tmpfs:
       - /tmp
@@ -51,4 +51,6 @@ services:
       - no-new-privileges:true
 
 volumes:
+  bookclub-data:
+    name: bookclub-data
   memos-data:
