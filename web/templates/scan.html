@@ -3,6 +3,9 @@
 <div id="scanner" data-mode="{{.Data}}" data-token="{{.CSRFToken}}">
   <p id="status" class="card" role="status">Starting the camera…</p>
   <video id="video" playsinline muted></video>
+  <label id="zoom-label" hidden>Zoom <input type="range" id="zoom"></label>
+  <div class="actions"><button type="button" class="button" id="torch" aria-pressed="false" hidden>Light</button></div>
+  <label class="card">Not scanning? Take a photo of the barcode <input type="file" id="photo" accept="image/*" capture="environment"></label>
   <div id="match" class="card" hidden>
     <p id="match-text"></p>
     <div class="actions"><button type="button" class="button primary" id="add">Add</button><button type="button" class="button" id="skip">Skip</button></div>
