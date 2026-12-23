@@ -327,3 +327,35 @@ span.cover.blank { display: flex; align-items: center; justify-content: center; 
 .list .item .cover { width: 48px; flex: none; }
 .list span.cover.blank { font-size: 0; }
 .list .menu[open] { flex-basis: 100%; }
+
+/* Soft pill buttons. One filled button for the main action, the rest quiet. */
+.button, .nav-item { border: 0; border-radius: 999px; padding: 0 14px; }
+.button { display: inline-flex; background: var(--mu-well); }
+.button:hover { background: var(--mu-selected); }
+.button.primary { background: var(--mu-primary); color: var(--mu-on-primary); }
+.button.primary:hover { background: var(--mu-primary-hover); }
+.button.ghost, .nav-item { background: transparent; }
+.button.ghost { color: var(--mu-text-secondary); }
+.button.ghost:hover, .nav-item:hover { background: var(--mu-hover); color: var(--mu-text); }
+.button.danger { background: var(--mu-danger-soft); color: var(--mu-danger); }
+.nav-item[aria-current="page"] { background: var(--mu-selected); }
+.content input:not([type=checkbox], [type=radio], [type=hidden]), .content select { border-radius: 999px; padding-inline: 14px; }
+summary.nav-item { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+
+.dropdown { position: relative; }
+.dropdown-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; display: flex; flex-direction: column; min-width: 160px; padding: 6px; background: var(--mu-surface); border: 1px solid var(--mu-line); border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+
+.segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin: 0; border-radius: 20px; background: var(--mu-well); }
+.segmented .button { background: transparent; color: var(--mu-text-secondary); }
+.segmented .button[aria-current="page"] { background: var(--mu-surface); color: var(--mu-text); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* A roomier library */
+.toolbar { gap: 12px; margin: 16px 0 24px; align-items: center; }
+.toolbar input[type=search] { flex-basis: 100%; }
+.toolbar .segmented { margin-inline-start: auto; }
+.shelf.grid { gap: 28px 20px; }
+.shelf.grid .menu { align-self: flex-start; }
+.list .item { padding: 14px 0; }
+.library-foot { justify-content: center; margin-top: 32px; }

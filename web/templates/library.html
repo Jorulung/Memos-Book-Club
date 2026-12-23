@@ -1,22 +1,16 @@
 {{define "content"}}
-<div class="library-head">
-  <h1>Library</h1>
-  <details class="menu"><summary class="button">More</summary>
-    <div class="actions">
-      <form method="post" action="/sync"><input type="hidden" name="_token" value="{{.CSRFToken}}"><button class="button">Sync now</button></form>
-      <a class="button" href="/books/export.csv">Export CSV</a>
-    </div>
-  </details>
-</div>
-<nav class="actions">{{range $t := .Data.Tabs}}<a class="button" href="/books?tab={{index $t 0}}&amp;sort={{$.Data.Sort}}"{{if eq $.Data.Tab (index $t 0)}} aria-current="page"{{end}}>{{index $t 1}}</a>{{end}}</nav>
+<h1>Library</h1>
+<nav class="segmented">{{range $t := .Data.Tabs}}<a class="button" href="/books?tab={{index $t 0}}&amp;sort={{$.Data.Sort}}"{{if eq $.Data.Tab (index $t 0)}} aria-current="page"{{end}}>{{index $t 1}}</a>{{end}}</nav>
 {{with .Data.Message}}<p class="card" role="status">{{.}}</p>{{end}}
 <form method="get" action="/books" class="toolbar">
   <input type="hidden" name="tab" value="{{.Data.Tab}}">
   <input type="search" name="q" value="{{.Data.Q}}" placeholder="Search your books" aria-label="Search your books">
-  <button class="button">Search</button>
+  <button class="sr-only">Search</button>
   <select name="sort" aria-label="Sort by" data-autosubmit>{{range .Data.Sorts}}<option value="{{index . 0}}"{{if eq (index . 0) $.Data.Sort}} selected{{end}}>{{index . 1}}</option>{{end}}</select>
+  <span class="segmented">
   <button class="button" name="view" value="grid"{{if eq .Data.View "grid"}} aria-current="page"{{end}}>Grid</button>
   <button class="button" name="view" value="list"{{if eq .Data.View "list"}} aria-current="page"{{end}}>List</button>
+  </span>
 </form>
 {{if .Data.Books}}<div class="shelf {{.Data.View}}">
 {{range .Data.Books}}
@@ -26,9 +20,9 @@
     <span class="item-text"><strong>{{.Title}}</strong>
       <span class="muted">{{.Authors}}</span>
       {{if .Rating}}<span class="stars" role="img" aria-label="Rated {{.Rating}} out of 5">{{stars .Rating}}</span>{{end}}
-      <span class="muted">{{.Status}}{{if .Owned}} · owned{{end}}{{if ne .SyncState "synced"}} · {{.SyncState}}{{end}}</span></span>
+      {{if ne .SyncState "synced"}}<span class="muted">{{.SyncState}}</span>{{end}}</span>
   </a>
-  <details class="menu"><summary class="button" aria-label="Actions for {{.Title}}">⋯</summary>
+  <details class="menu"><summary class="button ghost" aria-label="Actions for {{.Title}}">⋯</summary>
     <form method="post" action="/books/{{.ID}}/quick" class="actions">
       <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="{{$.Data.Back}}">
       <button class="button" name="action" value="{{if .Owned}}unowned{{else}}owned{{end}}">{{if .Owned}}Mark not owned{{else}}Mark owned{{end}}</button>
@@ -46,4 +40,8 @@
 {{end}}
 </div>
 {{else}}<p class="muted">No books here. <a class="button" href="/books/add">Add a book</a></p>{{end}}
+<div class="actions library-foot">
+  <form method="post" action="/sync"><input type="hidden" name="_token" value="{{.CSRFToken}}"><button class="button ghost">Sync now</button></form>
+  <a class="button ghost" href="/books/export.csv">Export CSV</a>
+</div>
 {{end}}

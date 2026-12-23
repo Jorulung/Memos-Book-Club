@@ -9,25 +9,25 @@
     <li>
       <label>
         <input type="radio" name="visibility" value="SPACE" {{if eq .Data.Current "SPACE"}}checked{{end}} required>
-        <strong>Space members</strong> — everyone in the selected space
+        <strong>space members</strong> — everyone in the selected space
       </label>
     </li>
     <li>
       <label>
         <input type="radio" name="visibility" value="PRIVATE" {{if eq .Data.Current "PRIVATE"}}checked{{end}}>
-        <strong>Private</strong> — only you
+        <strong>private</strong> — only you
       </label>
     </li>
     <li>
       <label>
         <input type="radio" name="visibility" value="PROTECTED" {{if eq .Data.Current "PROTECTED"}}checked{{end}}>
-        <strong>Protected</strong> — signed-in users
+        <strong>protected</strong> — signed-in users
       </label>
     </li>
     <li>
       <label>
         <input type="radio" name="visibility" value="PUBLIC" {{if eq .Data.Current "PUBLIC"}}checked{{end}}>
-        <strong>Public</strong> — anyone with the URL
+        <strong>public</strong> — anyone with the URL
       </label>
     </li>
   </ul>

@@ -16,14 +16,17 @@
     <a class="brand" href="/">Memos Book Club</a>
     {{if .User}}
     <nav class="site-nav">
-      <a class="nav-item" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Home</a>
-      <a class="nav-item" href="/books">Library</a>
-      <a class="nav-item" href="/want">Want</a>
-      <a class="nav-item" href="/books/add">Add</a>
-      <a class="nav-item" href="/stats"{{if eq .Path "/stats"}} aria-current="page"{{end}}>Stats</a>
-      <a class="nav-item" href="/settings"{{if eq .Path "/settings"}} aria-current="page"{{end}}>Settings</a>
-      <a class="nav-item" href="/spaces"{{if eq .Path "/spaces"}} aria-current="page"{{end}}>Spaces</a>
-      <a class="nav-item" href="/signout"{{if eq .Path "/signout"}} aria-current="page"{{end}}>Sign out</a>
+      <a class="nav-item" href="/books"{{if eq .Path "/books"}} aria-current="page"{{end}}>Library</a>
+      <a class="nav-item" href="/want"{{if eq .Path "/want"}} aria-current="page"{{end}}>Want</a>
+      <a class="button primary" href="/books/add">Add</a>
+      <details class="dropdown"><summary class="nav-item">Menu</summary>
+        <div class="dropdown-panel">
+          <a class="nav-item" href="/stats"{{if eq .Path "/stats"}} aria-current="page"{{end}}>Stats</a>
+          <a class="nav-item" href="/spaces"{{if eq .Path "/spaces"}} aria-current="page"{{end}}>Spaces</a>
+          <a class="nav-item" href="/settings"{{if eq .Path "/settings"}} aria-current="page"{{end}}>Settings</a>
+          <a class="nav-item" href="/signout"{{if eq .Path "/signout"}} aria-current="page"{{end}}>Sign out</a>
+        </div>
+      </details>
     </nav>
     {{end}}
   </header>

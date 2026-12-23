@@ -6,6 +6,15 @@ document.addEventListener('change', (event) => {
   if (event.target.matches('select[data-autosubmit]')) event.target.form.requestSubmit();
 });
 
+// Open menus close on an outside click or Escape.
+const closeMenus = (keep) => {
+  for (const menu of document.querySelectorAll('details.dropdown[open]')) {
+    if (!menu.contains(keep)) menu.open = false;
+  }
+};
+document.addEventListener('click', (event) => closeMenus(event.target));
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMenus(null); });
+
 // Buttons show that something is happening while the page loads.
 document.addEventListener('submit', (event) => {
   const button = event.submitter;
