@@ -1,43 +1,49 @@
 {{define "content"}}
-<h1>Library</h1>
-<p class="actions">{{range $t := .Data.Tabs}}<a class="button" href="/books?tab={{index $t 0}}"{{if eq $.Data.Tab (index $t 0)}} aria-current="page"{{end}}>{{index $t 1}}</a>{{end}}<a class="button" href="/books/export.csv">Export CSV</a></p>
-<form method="post" action="/sync" class="actions">
-  <input type="hidden" name="_token" value="{{.CSRFToken}}">
-  <button class="button">Sync now</button>
-</form>
-{{with .Data.Message}}<p class="card" role="status">{{.}}</p>{{end}}
-<form method="get" action="/books" class="card">
-  <input type="hidden" name="tab" value="{{.Data.Tab}}">
-  <label>Search <input name="q" value="{{.Data.Q}}"></label>
-  <label>Status <select name="status"><option value="">any</option>{{range .Data.Statuses}}<option{{if eq . $.Data.Status}} selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <label><input type="checkbox" name="owned" value="1"{{if .Data.Owned}} checked{{end}}> Owned only</label>
-  <button class="button">Filter</button>
-</form>
-{{range .Data.Books}}
-<div class="card book">
-  {{template "cover" .}}
-  <div><strong>{{.Title}}</strong><br>
-    <span class="muted">{{.Authors}} · {{.Status}}{{if ne .SyncState "synced"}} · {{.SyncState}}{{end}}</span>
+<div class="library-head">
+  <h1>Library</h1>
+  <details class="menu"><summary class="button">More</summary>
     <div class="actions">
-      <a class="button" href="/books/{{.ID}}">Open</a>
-      <form method="post" action="/books/{{.ID}}/quick">
-        <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="{{$.Data.Back}}">
-        <button class="button" name="action" value="{{if .Owned}}unowned{{else}}owned{{end}}" aria-pressed="{{.Owned}}">Owned{{if .Owned}} ✓{{end}}</button>
-        {{if ne .Status "finished"}}<button class="button" name="action" value="read" aria-pressed="false">Read</button>{{end}}
-      </form>
-      {{if eq .Status "finished"}}<details><summary class="button" aria-pressed="true">Read ✓</summary>
-        <form method="post" action="/books/{{.ID}}/quick">
-          <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="{{$.Data.Back}}">
-          <button class="button danger" name="action" value="unread">Mark unread and clear finish date</button>
-        </form></details>{{end}}
-      <details><summary class="button">Remove</summary>
-        <form method="post" action="/books/{{.ID}}/delete">
-          <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="{{$.Data.Back}}">
-          <label><input type="checkbox" name="delete_memo"> Also delete the memo</label>
-          <button class="button danger">Remove from library</button>
-        </form></details>
+      <form method="post" action="/sync"><input type="hidden" name="_token" value="{{.CSRFToken}}"><button class="button">Sync now</button></form>
+      <a class="button" href="/books/export.csv">Export CSV</a>
     </div>
-  </div>
+  </details>
+</div>
+<nav class="actions">{{range $t := .Data.Tabs}}<a class="button" href="/books?tab={{index $t 0}}&amp;sort={{$.Data.Sort}}"{{if eq $.Data.Tab (index $t 0)}} aria-current="page"{{end}}>{{index $t 1}}</a>{{end}}</nav>
+{{with .Data.Message}}<p class="card" role="status">{{.}}</p>{{end}}
+<form method="get" action="/books" class="toolbar">
+  <input type="hidden" name="tab" value="{{.Data.Tab}}">
+  <input type="search" name="q" value="{{.Data.Q}}" placeholder="Search your books" aria-label="Search your books">
+  <button class="button">Search</button>
+  <select name="sort" aria-label="Sort by" data-autosubmit>{{range .Data.Sorts}}<option value="{{index . 0}}"{{if eq (index . 0) $.Data.Sort}} selected{{end}}>{{index . 1}}</option>{{end}}</select>
+  <button class="button" name="view" value="grid"{{if eq .Data.View "grid"}} aria-current="page"{{end}}>Grid</button>
+  <button class="button" name="view" value="list"{{if eq .Data.View "list"}} aria-current="page"{{end}}>List</button>
+</form>
+{{if .Data.Books}}<div class="shelf {{.Data.View}}">
+{{range .Data.Books}}
+<div class="item">
+  <a class="item-link" href="/books/{{.ID}}">
+    {{if coverHash .CoverURL}}{{template "cover" .}}{{else}}<span class="cover blank" aria-hidden="true">{{.Title}}</span>{{end}}
+    <span class="item-text"><strong>{{.Title}}</strong>
+      <span class="muted">{{.Authors}}</span>
+      {{if .Rating}}<span class="stars" role="img" aria-label="Rated {{.Rating}} out of 5">{{stars .Rating}}</span>{{end}}
+      <span class="muted">{{.Status}}{{if .Owned}} · owned{{end}}{{if ne .SyncState "synced"}} · {{.SyncState}}{{end}}</span></span>
+  </a>
+  <details class="menu"><summary class="button" aria-label="Actions for {{.Title}}">⋯</summary>
+    <form method="post" action="/books/{{.ID}}/quick" class="actions">
+      <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="{{$.Data.Back}}">
+      <button class="button" name="action" value="{{if .Owned}}unowned{{else}}owned{{end}}">{{if .Owned}}Mark not owned{{else}}Mark owned{{end}}</button>
+      {{if ne .Status "finished"}}<button class="button" name="action" value="read">Mark read</button>
+      {{else}}<button class="button danger" name="action" value="unread">Mark unread and clear finish date</button>{{end}}
+    </form>
+    <details><summary class="button">Remove</summary>
+      <form method="post" action="/books/{{.ID}}/delete">
+        <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="{{$.Data.Back}}">
+        <label><input type="checkbox" name="delete_memo"> Also delete the memo</label>
+        <button class="button danger">Remove from library</button>
+      </form></details>
+  </details>
+</div>
+{{end}}
 </div>
 {{else}}<p class="muted">No books here. <a class="button" href="/books/add">Add a book</a></p>{{end}}
 {{end}}
