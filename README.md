@@ -2,6 +2,11 @@
 
 Self-hosted book tracking that keeps each book as a memo in [Memos](https://github.com/usememos/memos).
 
+## About this project
+
+This is more of a passion project than anything else. It was made with AI, so check the code yourself
+before trusting it with anything important.
+
 > **No support.** This is a personal project, shared as is. There is no support, no warranty and no
 > promise of updates or bug fixes. Issues and pull requests may go unanswered. Use it at your own risk
 > and keep backups. It is unofficial and not affiliated with the Memos project.
