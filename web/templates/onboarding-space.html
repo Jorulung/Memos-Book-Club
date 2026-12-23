@@ -1,0 +1,39 @@
+{{define "content"}}
+<h1>Choose a space</h1>
+<p class="muted">Books are stored as Markdown memos in a Memos space.</p>
+{{with .Data}}
+{{if .Spaces}}
+<form method="post" action="/onboarding/space" class="card">
+  <input type="hidden" name="_token" value="{{$.CSRFToken}}">
+  <input type="hidden" name="action" value="select">
+  <ul class="space-list">
+    {{range .Spaces}}
+    <li>
+      <label>
+        <input type="radio" name="space" value="{{.Name}}" {{if eq .Name $.Data.Current}}checked{{end}} required>
+        <strong>{{.Title}}</strong>
+        {{if .Description}}<span class="muted">— {{.Description}}</span>{{end}}
+      </label>
+    </li>
+    {{end}}
+  </ul>
+  <button type="submit" class="button primary">Continue</button>
+</form>
+{{end}}
+
+<form method="post" action="/onboarding/space" class="card">
+  <input type="hidden" name="_token" value="{{$.CSRFToken}}">
+  <input type="hidden" name="action" value="create">
+  <h2>Or create a new space</h2>
+  <label>
+    Title
+    <input type="text" name="title" value="Books" required maxlength="200">
+  </label>
+  <label>
+    Description
+    <textarea name="description" rows="2" maxlength="2000"></textarea>
+  </label>
+  <button type="submit" class="button">Create space</button>
+</form>
+{{end}}
+{{end}}

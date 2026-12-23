@@ -1,0 +1,9 @@
+.git
+.gitignore
+.env
+.env.*
+data/
+memos-data/
+*.db
+*.db-wal
+*.db-shm

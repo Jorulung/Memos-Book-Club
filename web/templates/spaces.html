@@ -1,0 +1,17 @@
+{{define "content"}}
+<h1>Spaces</h1>
+<p class="muted">New books go to the selected space. Open a space to select it.</p>
+{{with .Data}}
+<ul class="space-list card">
+  {{range .Spaces}}
+  <li>
+    <a class="button" href="/spaces/{{spaceID .Name}}">{{.Title}}</a>
+    {{if eq .Name $.Data.Current}}<span class="badge">selected</span>{{end}}
+    {{if .Description}}<span class="muted">— {{.Description}}</span>{{end}}
+  </li>
+  {{end}}
+</ul>
+{{end}}
+<p><a class="button" href="/onboarding/space">Add a space</a></p>
+<p class="muted">Changing the selected space affects new books only.</p>
+{{end}}

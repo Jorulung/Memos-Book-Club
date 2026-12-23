@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"{{with .Theme}} data-theme="{{.}}"{{end}}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{.CSRFToken}}">
+  <title>{{if .Title}}{{.Title}} · {{end}}Memos Book Club</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafafa">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0f0f">
+  <link rel="stylesheet" href="/static/style.css?v={{cssVersion}}">
+  <script src="/static/app.js?v={{cssVersion}}" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Memos Book Club</a>
+    {{if .User}}
+    <nav class="site-nav">
+      <a class="nav-item" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Home</a>
+      <a class="nav-item" href="/books">Library</a>
+      <a class="nav-item" href="/want">Want</a>
+      <a class="nav-item" href="/books/add">Add</a>
+      <a class="nav-item" href="/stats"{{if eq .Path "/stats"}} aria-current="page"{{end}}>Stats</a>
+      <a class="nav-item" href="/settings"{{if eq .Path "/settings"}} aria-current="page"{{end}}>Settings</a>
+      <a class="nav-item" href="/spaces"{{if eq .Path "/spaces"}} aria-current="page"{{end}}>Spaces</a>
+      <a class="nav-item" href="/signout"{{if eq .Path "/signout"}} aria-current="page"{{end}}>Sign out</a>
+    </nav>
+    {{end}}
+  </header>
+  <main class="content">
+    {{template "content" .}}
+  </main>
+</body>
+</html>

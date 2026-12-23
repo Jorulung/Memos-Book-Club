@@ -1,0 +1,63 @@
+{{define "content"}}
+{{$b := .Data.Book}}
+<h1>{{$b.Title}}</h1>
+{{template "cover" $b}}
+<p class="muted">{{$b.Authors}}{{if $b.Year}} · {{$b.Year}}{{end}}{{if $b.ISBN}} · ISBN {{$b.ISBN}}{{end}}<br>Memos: {{$b.SyncState}}</p>
+{{if .Data.Skip}}
+<p class="card" role="status"><strong>Added.</strong> Set the status, rating and anything else, or skip.</p>
+{{else}}
+{{if eq $b.Status "finished"}}
+<details class="actions"><summary class="button" aria-pressed="true">Read ✓</summary>
+  <form method="post" action="/books/{{$b.ID}}/quick">
+    <input type="hidden" name="_token" value="{{.CSRFToken}}"><input type="hidden" name="back" value="/books/{{$b.ID}}">
+    <button class="button danger" name="action" value="unread">Mark unread and clear finish date</button>
+  </form>
+</details>
+{{else}}
+<form method="post" action="/books/{{$b.ID}}/quick" class="actions">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}"><input type="hidden" name="back" value="/books/{{$b.ID}}">
+  <button class="button" name="action" value="read" aria-pressed="false">Read</button>
+</form>
+{{end}}
+{{if .Data.Conflicts}}
+<form method="post" action="/books/{{$b.ID}}/resolve" class="card">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <h2>Changed in both places</h2>
+  {{range .Data.Conflicts}}
+  <p><strong>{{.Field}}</strong></p>
+  <label><input type="radio" name="{{.Field}}" value="local" required> Keep this app: {{or .Local "(empty)"}}</label>
+  <label><input type="radio" name="{{.Field}}" value="remote:{{.Remote}}"> Use Memos: {{or .Remote "(empty)"}}</label>
+  {{end}}
+  <button class="button">Resolve</button>
+</form>
+{{end}}
+{{if eq $b.SyncState "deleted in Memos"}}
+<form method="post" action="/books/{{$b.ID}}/recreate" class="card">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <p>The memo was deleted. Recreate it, or remove the book below.</p>
+  <button class="button">Recreate memo</button>
+</form>
+{{end}}
+{{end}}
+<form method="post" action="/books/{{$b.ID}}" class="card">
+  <input type="hidden" name="version" value="{{.Data.Version}}">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <label>Status <select name="status">{{range .Data.Statuses}}<option{{if eq . $b.Status}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label><input type="checkbox" name="owned"{{if $b.Owned}} checked{{end}}> Owned</label>
+  <label>Rating <select name="rating"><option value="">none</option>{{range .Data.Ratings}}<option value="{{.}}"{{if eq . $b.Rating}} selected{{end}}>{{.}} ★</option>{{end}}</select></label>
+  <label>Started <input type="date" name="started_on" value="{{$b.StartedOn}}"></label>
+  <label>Finished <input type="date" name="finished_on" value="{{$b.FinishedOn}}"></label>
+  <label>Notes (space members may see these) <textarea name="notes" rows="6">{{$b.Notes}}</textarea></label>
+  {{if .Data.Skip}}<input type="hidden" name="new" value="{{.Data.New}}">
+  <div class="actions"><button class="button primary">Save details</button><a class="button" href="{{.Data.Skip}}">Skip</a></div>
+  {{else}}<button class="button">Save</button>{{end}}
+</form>
+{{if not .Data.Skip}}
+<form method="post" action="/books/{{$b.ID}}/delete" class="card">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <p class="muted">Removes it from the library. The memo stays unless you tick the box.</p>
+  <label><input type="checkbox" name="delete_memo"> Also delete the memo</label>
+  <button class="button danger">Remove book</button>
+</form>
+{{end}}
+{{end}}

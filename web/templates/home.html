@@ -1,0 +1,9 @@
+{{define "content"}}
+<h1>Memos Book Club</h1>
+<p class="muted">Signed in. Selected space: <strong>{{.Data.Space}}</strong> · Visibility: <code>{{.Data.Visibility}}</code></p>
+
+<div class="card">
+  <p class="actions"><a class="button primary" href="/books/add">Add a book</a><a class="button" href="/books">Library</a><a class="button" href="/want">Want to Read</a></p>
+</div>
+
+{{end}}

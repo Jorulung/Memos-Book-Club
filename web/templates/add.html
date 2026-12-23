@@ -1,0 +1,43 @@
+{{define "content"}}
+<h1>Add a book</h1>
+{{with .Data.Added}}<p class="card" role="status">Added <strong>{{.}}</strong>.</p>{{end}}
+<p class="actions"><a class="button" href="/scan?mode=add">Scan barcode</a><a class="button" href="/scan?mode=shelf">Scan a shelf</a></p>
+{{if .Data.Warning}}
+<form method="post" action="/books" class="card" role="alert">
+  <p><strong>{{.Data.Warning}}</strong></p>
+  <input type="hidden" name="_token" value="{{.CSRFToken}}"><input type="hidden" name="anyway" value="1">
+  {{with .Data.Draft}}<input type="hidden" name="title" value="{{.Title}}"><input type="hidden" name="authors" value="{{.Authors}}">
+  <input type="hidden" name="year" value="{{if .Year}}{{.Year}}{{end}}"><input type="hidden" name="isbn" value="{{.ISBN}}">
+  <input type="hidden" name="cover_url" value="{{.CoverURL}}">{{if .Owned}}<input type="hidden" name="owned" value="on">{{end}}{{end}}
+  <div class="actions"><button class="button primary">Add anyway</button><a class="button" href="/books/add">Cancel</a></div>
+</form>
+{{end}}
+<form method="get" action="/books/add" class="card">
+  <label>ISBN, title or author <input name="q" value="{{.Data.Query}}" maxlength="200" required></label>
+  <button class="button">Search</button>
+</form>
+{{with .Data.Error}}<p class="card">{{.}}</p>{{end}}
+{{range .Data.Results}}
+<form method="post" action="/books" class="card">
+  <input type="hidden" name="_token" value="{{$.CSRFToken}}">
+  <input type="hidden" name="title" value="{{.Title}}"><input type="hidden" name="authors" value="{{.Authors}}">
+  <input type="hidden" name="cover_url" value="{{.CoverURL}}"><input type="hidden" name="year" value="{{.Year}}"><input type="hidden" name="isbn" value="{{.ISBN}}">
+  <p><strong>{{.Title}}</strong><br><span class="muted">{{.Authors}}{{if .Year}} · {{.Year}}{{end}}</span></p>
+  <label><input type="checkbox" name="owned"> I own it</label>
+  <button class="button">Add this</button>
+</form>
+{{end}}
+<form method="post" action="/books" class="card">
+  <h2>Enter manually</h2>
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  {{with .Data.Draft}}
+  <input type="hidden" name="cover_url" value="{{.CoverURL}}">
+  <label>Title <input name="title" value="{{.Title}}" required></label>
+  <label>Author <input name="authors" value="{{.Authors}}"></label>
+  <label>Year <input name="year" type="number" value="{{if .Year}}{{.Year}}{{end}}"></label>
+  <label>ISBN <input name="isbn" value="{{.ISBN}}"></label>
+  <label><input type="checkbox" name="owned"{{if .Owned}} checked{{end}}> I own it</label>
+  {{end}}
+  <button class="button">Save</button>
+</form>
+{{end}}

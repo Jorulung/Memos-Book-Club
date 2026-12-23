@@ -1,0 +1,60 @@
+{{define "content"}}
+<h1>Want to Read</h1>
+<p class="actions"><a class="button primary" href="/scan">Scan barcode</a></p>
+{{with .Data.Added}}<p class="card" role="status">Added <strong>{{.}}</strong>.</p>{{end}}
+<form method="get" action="/want" class="card">
+  <label>ISBN, title or author <input name="q" value="{{.Data.Search}}" maxlength="200" required></label>
+  <button class="button">Search</button>
+</form>
+{{with .Data.Error}}<p class="card">{{.}} <a class="button" href="/books/add">Enter it by hand</a></p>{{end}}
+{{range .Data.Results}}
+<div class="card">
+  <p><strong>{{.Book.Title}}</strong><br><span class="muted">{{.Book.Authors}}{{if .Book.Year}} · {{.Book.Year}}{{end}}</span></p>
+  {{with .Have}}
+  <p>{{if eq .Status "to-read"}}On your want list{{else}}Already in your library ({{.Status}}){{end}}</p>
+  <div class="actions"><a class="button" href="/books/{{.ID}}">Open</a>
+    <form method="post" action="/books/{{.ID}}/quick">
+      <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="{{$.Data.Back}}">
+      {{if not .Owned}}<button class="button" name="action" value="owned">Mark owned</button>{{end}}
+      {{if eq .Status "to-read"}}<button class="button" name="action" value="reading">Start reading</button>{{end}}
+    </form></div>
+  {{else}}
+  <form method="post" action="/books">
+    <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="/want">
+    {{with .Book}}<input type="hidden" name="title" value="{{.Title}}"><input type="hidden" name="authors" value="{{.Authors}}">
+    <input type="hidden" name="year" value="{{.Year}}"><input type="hidden" name="isbn" value="{{.ISBN}}"><input type="hidden" name="cover_url" value="{{.CoverURL}}">{{end}}
+    <button class="button primary">Add to want to read</button>
+  </form>
+  {{end}}
+</div>
+{{end}}
+<form method="get" action="/want" class="card">
+  <label>Filter your list <input name="find" value="{{.Data.Q}}"></label>
+  <label>Sort by <select name="sort">{{range .Data.Sorts}}<option{{if eq . $.Data.Sort}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label><input type="checkbox" name="hide" value="1"{{if .Data.Hide}} checked{{end}}> Hide owned</label>
+  <button class="button">Apply</button>
+</form>
+{{range .Data.Books}}
+<details class="card">
+  <summary><strong>{{.Title}}</strong>{{if .Owned}} <span class="badge">owned</span>{{end}}<br>
+    <span class="muted">{{.Authors}}{{if .Year}} · {{.Year}}{{end}}</span> {{with .ISBN}}<code>{{.}}</code>{{end}}</summary>
+  <div class="book">{{template "cover" .}}<p class="notes">{{or .Notes "No notes."}}</p></div>
+  <div class="actions">
+    <a class="button" href="/books/{{.ID}}">Open</a>
+    <form method="post" action="/books/{{.ID}}/quick">
+      <input type="hidden" name="_token" value="{{$.CSRFToken}}">
+      {{if not .Owned}}<button class="button" name="action" value="owned">Mark owned</button>{{end}}
+      <button class="button" name="action" value="reading">Start reading</button>
+    </form>
+    <details><summary class="button">Remove</summary>
+      <form method="post" action="/books/{{.ID}}/delete">
+        <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="/want">
+        <label><input type="checkbox" name="delete_memo"> Also delete the memo</label>
+        <button class="button danger">Remove from library</button>
+      </form>
+    </details>
+  </div>
+</details>
+{{else}}<p class="muted">Nothing on the list.</p>{{end}}
+<p class="muted">In Memos, filter by #book #to-read to see the same books.</p>
+{{end}}

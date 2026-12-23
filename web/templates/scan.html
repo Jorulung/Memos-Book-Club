@@ -1,0 +1,18 @@
+{{define "content"}}
+<h1>{{if eq .Data "shelf"}}Scan a shelf{{else if eq .Data "add"}}Scan to add{{else}}Scan to check{{end}}</h1>
+<div id="scanner" data-mode="{{.Data}}" data-token="{{.CSRFToken}}">
+  <p id="status" class="card" role="status">Starting the camera…</p>
+  <video id="video" playsinline muted></video>
+  <div id="match" class="card" hidden>
+    <p id="match-text"></p>
+    <div class="actions"><button type="button" class="button primary" id="add">Add</button><button type="button" class="button" id="skip">Skip</button></div>
+  </div>
+  {{if eq .Data "shelf"}}<label><input type="checkbox" id="owned" checked> I own these</label><ul id="added"></ul>{{end}}
+  <form id="manual" class="card">
+    <label>Or type the ISBN <input id="isbn" inputmode="numeric" maxlength="20" required></label>
+    <button class="button">Use ISBN</button>
+  </form>
+</div>
+<script src="/static/vendor/zxing-browser-0.2.1.min.js" defer></script>
+<script src="/static/scan.js?v={{cssVersion}}" defer></script>
+{{end}}

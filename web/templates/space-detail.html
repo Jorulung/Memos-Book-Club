@@ -1,0 +1,39 @@
+{{define "content"}}
+<h1>{{.Data.Space.Title}}{{if .Data.Selected}} <span class="badge">selected</span>{{end}}</h1>
+{{if not .Data.Selected}}
+<form method="post" action="/spaces/{{spaceID .Data.Space.Name}}/select">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <p><button type="submit" class="button">Use for new books</button></p>
+</form>
+{{end}}
+
+{{if .Data.Admin}}
+<form method="post" action="/spaces/{{spaceID .Data.Space.Name}}" class="card">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <label>
+    Title
+    <input type="text" name="title" value="{{.Data.Space.Title}}" maxlength="200" required>
+  </label>
+  <label>
+    Description
+    <textarea name="description" rows="3" maxlength="2000">{{.Data.Space.Description}}</textarea>
+  </label>
+  <button type="submit" class="button primary">Save</button>
+</form>
+{{else if .Data.Space.Description}}
+<p class="muted">{{.Data.Space.Description}}</p>
+{{end}}
+
+<section class="card">
+  <h2>Members</h2>
+  {{if .Data.MembersFailed}}
+  <p class="muted">Could not load members.</p>
+  {{else}}
+  <ul class="space-list">
+    {{range .Data.Members}}
+    <li>{{username .User}} <span class="badge">{{if eq .Role "ADMIN"}}admin{{else}}member{{end}}</span></li>
+    {{end}}
+  </ul>
+  {{end}}
+</section>
+{{end}}

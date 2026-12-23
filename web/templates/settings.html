@@ -1,0 +1,10 @@
+{{define "content"}}
+<h1>Settings</h1>
+<form method="post" action="/settings" class="card">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <label>Theme <select name="theme">{{range .Data.Themes}}<option value="{{.}}"{{if eq . $.Data.Theme}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label><input type="checkbox" name="want_list"{{if .Data.WantList}} checked{{end}}> Keep a "Want to Read" memo</label>
+  <p class="muted">Space members may be able to see it. Edits made to it in Memos are overwritten. Turning this off leaves the memo as it is.</p>
+  <button class="button primary">Save settings</button>
+</form>
+{{end}}

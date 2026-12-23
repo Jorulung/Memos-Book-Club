@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1>Sign out</h1>
+<form method="post" action="/logout" class="card">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <p>Are you sure you want to sign out? Your books stay here and keep syncing.</p>
+  <div class="actions"><button class="button primary">Yes, sign out</button><a class="button" href="/">Cancel</a></div>
+</form>
+<form method="post" action="/disconnect" class="card">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <h2>Disconnect Memos</h2>
+  <p class="muted">{{if .Data.AppToken}}Revokes the app's access token in Memos and stops syncing.{{else}}Forgets the token you pasted. It stays valid until you delete it in Memos.{{end}} Your books stay in the app.</p>
+  <details><summary class="button">Disconnect Memos</summary><button class="button danger">Yes, disconnect</button></details>
+</form>
+{{end}}

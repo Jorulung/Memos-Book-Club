@@ -1,0 +1,134 @@
+# Memos Book Club
+
+Self-hosted book tracking that keeps each book as a memo in [Memos](https://github.com/usememos/memos).
+
+> **No support.** This is a personal project, shared as is. There is no support, no warranty and no
+> promise of updates or bug fixes. Issues and pull requests may go unanswered. Use it at your own risk
+> and keep backups. It is unofficial and not affiliated with the Memos project.
+
+## What it does
+
+- Add books by ISBN or title search, by hand, or by scanning the barcode (one at a time or a whole shelf)
+- Library and "Want to Read" lists, with status, rating, dates, owned flag and notes
+- Two-way sync: edits made in the app or in Memos are carried across, and you choose when both changed
+- Basic reading stats and CSV export
+- Light, dark and paper themes
+
+## Make a separate Memos account first
+
+**Create a new Memos account just for Book Club and sign in with that, not your main account.**
+
+The app holds an access token that can do anything that account can do, including reading and deleting
+its memos. A separate account limits the damage if something goes wrong. Do not use an admin account.
+
+To see the books from your main account:
+
+1. Sign in to Book Club with the new account and create a space (for example "Books").
+2. In Memos, signed in as the new account, open Settings, then Spaces, and invite your main account.
+3. Sign in to Memos with your main account and accept the invitation.
+4. Keep the visibility at `SPACE`, the default. With `PRIVATE`, your main account cannot see the books.
+
+Edit book memos from the app, or in Memos while signed in as the Book Club account. The app only
+imports memos written by the account it is signed in with.
+
+## Requirements
+
+- Docker with Docker Compose
+- Memos with Spaces. This app was written against Memos 26.11.3; 0.x releases will not work
+- HTTPS for the camera scanner (`localhost` also works)
+
+## Install
+
+```sh
+git clone <this repository> memos-book-club
+cd memos-book-club
+cp .env.example .env
+openssl rand -base64 48          # paste the result into SECRET_KEY in .env
+mkdir -p data && sudo chown -R 65532:65532 data
+```
+
+Then choose where Memos runs, by editing `.env`:
+
+- **You already run Memos:** set `MEMOS_URL` to an address the app's container can reach.
+  Inside Docker, `localhost` is the container itself.
+- **You want Memos started too:** remove the `#` from `COMPOSE_PROFILES=with-memos` and keep
+  `MEMOS_URL=http://memos:5230`.
+
+Start it:
+
+```sh
+docker compose up -d --build
+```
+
+The app is on port 8080 and the bundled Memos on port 5230. If you started a new Memos, open it and
+register your admin account right away, before anyone else can.
+
+**Sign-in needs HTTPS by default.** Put the app behind a reverse proxy such as Caddy, or use Tailscale.
+For a quick test over plain HTTP, set `COOKIE_SECURE=false` in `.env`.
+
+Do not expose it to the internet unless you need to. Anyone with an account on your Memos server can
+sign in to the app.
+
+## First run
+
+1. Open the app and sign in with the Book Club account. If you use SSO, or password sign-in is turned
+   off, create a personal access token in Memos and paste it instead.
+2. Pick or create a space.
+3. Choose who can see the book memos.
+4. Add a book.
+
+## Removing books
+
+Press **Remove** on a book in the library or Want list, or **Remove book** at the bottom of its page.
+The memo stays in Memos unless you tick **Also delete the memo**. A memo you keep is not imported again.
+
+## Settings
+
+Set these in `.env`.
+
+| Name | Required | What it does |
+| --- | --- | --- |
+| `MEMOS_URL` | yes | Where the app reaches Memos |
+| `SECRET_KEY` | yes | At least 32 characters; protects stored tokens and sessions |
+| `COMPOSE_PROFILES` | no | `with-memos` also starts Memos |
+| `COOKIE_SECURE` | no | Default `true`. `false` only for testing over plain HTTP |
+| `TRUSTED_PROXY_CIDRS` | no | Your reverse proxy's address, so the app can tell that visitors use HTTPS |
+| `GOOGLE_BOOKS_KEY` | no | API key for the Google Books fallback search |
+
+The settings page in the app has the theme and the "Want to Read" memo switch. The app owns that memo
+and overwrites edits made to it in Memos.
+
+## Privacy
+
+Book searches are sent to [Open Library](https://openlibrary.org), with Google Books as a fallback.
+Covers come from Open Library and the Internet Archive. Barcode images are decoded in your browser and
+are not uploaded. Book memos include your notes, so anyone who can see the memo can read them.
+
+## Backups and updates
+
+`data/` holds encrypted Memos tokens, your library and your notes in plain text. Keep backups private,
+and keep a copy of `SECRET_KEY`: if it changes, everyone has to sign in again.
+
+To update, back up `data/`, then:
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+## Run without Docker
+
+Needs Go 1.25 or newer.
+
+```sh
+MEMOS_URL=http://localhost:5230 SECRET_KEY="$(openssl rand -base64 48)" \
+  DATA_DIR=./data COOKIE_SECURE=false go run ./cmd/booktracker
+```
+
+This makes a new key on every start, so for regular use generate one once and reuse it.
+
+## Third-party code
+
+Barcode scanning uses [`@zxing/browser`](https://github.com/zxing-js/browser) 0.2.1 (MIT) and
+[`@zxing/library`](https://github.com/zxing-js/library) (Apache 2.0), bundled in `web/static/vendor/`
+with their licences.

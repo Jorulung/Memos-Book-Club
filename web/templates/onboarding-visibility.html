@@ -1,0 +1,36 @@
+{{define "content"}}
+<h1>Who can see your memos?</h1>
+<p class="muted">
+  Space members can read your ratings and notes. Choose carefully.
+</p>
+<form method="post" action="/onboarding/visibility" class="card">
+  <input type="hidden" name="_token" value="{{.CSRFToken}}">
+  <ul class="visibility-list">
+    <li>
+      <label>
+        <input type="radio" name="visibility" value="SPACE" {{if eq .Data.Current "SPACE"}}checked{{end}} required>
+        <strong>Space members</strong> — everyone in the selected space
+      </label>
+    </li>
+    <li>
+      <label>
+        <input type="radio" name="visibility" value="PRIVATE" {{if eq .Data.Current "PRIVATE"}}checked{{end}}>
+        <strong>Private</strong> — only you
+      </label>
+    </li>
+    <li>
+      <label>
+        <input type="radio" name="visibility" value="PROTECTED" {{if eq .Data.Current "PROTECTED"}}checked{{end}}>
+        <strong>Protected</strong> — signed-in users
+      </label>
+    </li>
+    <li>
+      <label>
+        <input type="radio" name="visibility" value="PUBLIC" {{if eq .Data.Current "PUBLIC"}}checked{{end}}>
+        <strong>Public</strong> — anyone with the URL
+      </label>
+    </li>
+  </ul>
+  <button type="submit" class="button primary">Continue</button>
+</form>
+{{end}}
