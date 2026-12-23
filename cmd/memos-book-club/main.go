@@ -13,11 +13,11 @@ import (
 	"time"
 	_ "time/tzdata" // time zones even where the system has none
 
-	"booktracker/internal/auth"
-	"booktracker/internal/config"
-	"booktracker/internal/memos"
-	"booktracker/internal/store"
-	"booktracker/internal/web"
+	"memos-book-club/internal/auth"
+	"memos-book-club/internal/config"
+	"memos-book-club/internal/memos"
+	"memos-book-club/internal/store"
+	"memos-book-club/internal/web"
 )
 
 func main() {

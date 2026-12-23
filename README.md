@@ -79,11 +79,13 @@ This uses the published image, so there is nothing to build.
 
 1. In Portainer, choose **Stacks**, then **Add stack**, then **Web editor**.
 2. Paste in the contents of [`portainer-compose.yml`](portainer-compose.yml).
-3. Under **Environment variables**, add `MEMOS_URL` and `SECRET_KEY`. Any random text of 32 characters
-   or more works as the key. Add `COOKIE_SECURE` = `false` only for testing over plain HTTP.
-4. Deploy the stack and open port 8080.
+3. Under **Environment variables**, add `SECRET_KEY`: random text of at least 32 characters, such as
+   the output of `openssl rand -base64 48`. Add `COOKIE_SECURE` = `false` only for testing over plain HTTP.
+4. Deploy the stack. Memos is on port 5230: open it first and register your admin account.
+5. Open Book Club on port 8080.
 
-This stack does not include Memos. To update, use **Update the stack** with image re-pulling turned on.
+The stack includes Memos. If you already run it, delete the `memos` service and the `memos-data` volume
+from the file and add `MEMOS_URL` with your server's address. To update, use **Update the stack** with image re-pulling turned on.
 
 ## First run
 
@@ -145,7 +147,7 @@ Needs Go 1.25 or newer.
 
 ```sh
 MEMOS_URL=http://localhost:5230 SECRET_KEY="$(openssl rand -base64 48)" \
-  DATA_DIR=./data COOKIE_SECURE=false go run ./cmd/booktracker
+  DATA_DIR=./data COOKIE_SECURE=false go run ./cmd/memos-book-club
 ```
 
 This makes a new key on every start, so for regular use generate one once and reuse it.

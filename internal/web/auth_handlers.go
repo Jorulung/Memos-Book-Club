@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"booktracker/internal/memos"
-	"booktracker/internal/store"
+	"memos-book-club/internal/memos"
+	"memos-book-club/internal/store"
 )
 
 // loginNotices are the fixed messages /login can show after a redirect.

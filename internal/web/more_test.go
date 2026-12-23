@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"booktracker/internal/books"
+	"memos-book-club/internal/books"
 )
 
 func TestReadToggleFiltersAndDelete(t *testing.T) {

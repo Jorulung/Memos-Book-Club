@@ -37,7 +37,12 @@ func Open(dataDir string) (*Store, error) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("mkdir %s: %w", dataDir, err)
 	}
-	dbPath := filepath.Join(dataDir, "booktracker.db")
+	dbPath := filepath.Join(dataDir, "bookclub.db")
+
+	// Earlier builds used another file name; keep that data.
+	if err := renameOldDB(filepath.Join(dataDir, "book"+"tracker.db"), dbPath); err != nil {
+		return nil, fmt.Errorf("rename old db: %w", err)
+	}
 
 	// Pre-create with restricted permissions so the file never appears world-readable.
 	if f, err := os.OpenFile(dbPath, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
@@ -84,6 +89,23 @@ func Open(dataDir string) (*Store, error) {
 		_ = os.Chmod(dbPath+suffix, 0o600)
 	}
 	return s, nil
+}
+
+// renameOldDB moves a database and its journal files, never over a newer one.
+func renameOldDB(from, to string) error {
+	if _, err := os.Stat(to); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if _, err := os.Stat(from); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	// The main file goes last, so an interrupted rename is finished next time.
+	for _, suffix := range []string{"-wal", "-shm", ""} {
+		if err := os.Rename(from+suffix, to+suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error {

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"booktracker/internal/books"
+	"memos-book-club/internal/books"
 )
 
 func coverHash(url string) string {

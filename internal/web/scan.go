@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"slices"
 
-	"booktracker/internal/books"
+	"memos-book-club/internal/books"
 )
 
 func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {

@@ -1,4 +1,4 @@
-module booktracker
+module memos-book-club
 
 go 1.25
 

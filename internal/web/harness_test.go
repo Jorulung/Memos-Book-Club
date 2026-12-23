@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"booktracker/internal/auth"
-	"booktracker/internal/config"
-	"booktracker/internal/memos"
-	"booktracker/internal/store"
+	"memos-book-club/internal/auth"
+	"memos-book-club/internal/config"
+	"memos-book-club/internal/memos"
+	"memos-book-club/internal/store"
 )
 
 // testEnv wires a full Server against a fake Memos.

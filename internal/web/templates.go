@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	assets "booktracker/web"
+	assets "memos-book-club/web"
 )
 
 var (

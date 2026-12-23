@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"booktracker/internal/store"
+	"memos-book-club/internal/store"
 )
 
 type ctxKey int

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"booktracker/internal/books"
-	"booktracker/internal/store"
+	"memos-book-club/internal/books"
+	"memos-book-club/internal/store"
 )
 
 const wantList = "want-to-read"

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"booktracker/internal/books"
+	"memos-book-club/internal/books"
 )
 
 type Bar struct {

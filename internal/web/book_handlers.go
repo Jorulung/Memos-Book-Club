@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"booktracker/internal/books"
-	"booktracker/internal/stats"
+	"memos-book-club/internal/books"
+	"memos-book-club/internal/stats"
 )
 
 func (s *Server) bookRoutes(mux *http.ServeMux) {

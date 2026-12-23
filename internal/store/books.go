@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"booktracker/internal/books"
+	"memos-book-club/internal/books"
 )
 
 const bookCols = `id, isbn, title, authors, COALESCE(year,0), COALESCE(rating,0), owned, status,

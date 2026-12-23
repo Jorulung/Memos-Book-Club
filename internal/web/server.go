@@ -6,11 +6,11 @@ import (
 	"sync"
 	"time"
 
-	"booktracker/internal/auth"
-	"booktracker/internal/books"
-	"booktracker/internal/config"
-	"booktracker/internal/memos"
-	"booktracker/internal/store"
+	"memos-book-club/internal/auth"
+	"memos-book-club/internal/books"
+	"memos-book-club/internal/config"
+	"memos-book-club/internal/memos"
+	"memos-book-club/internal/store"
 )
 
 type Deps struct {

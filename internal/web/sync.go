@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"booktracker/internal/books"
-	"booktracker/internal/memos"
-	"booktracker/internal/store"
+	"memos-book-club/internal/books"
+	"memos-book-club/internal/memos"
+	"memos-book-club/internal/store"
 )
 
 // lock serialises changes to one user's books between requests and the

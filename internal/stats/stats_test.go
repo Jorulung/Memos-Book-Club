@@ -3,7 +3,7 @@ package stats
 import (
 	"testing"
 
-	"booktracker/internal/books"
+	"memos-book-club/internal/books"
 )
 
 func TestCompute(t *testing.T) {

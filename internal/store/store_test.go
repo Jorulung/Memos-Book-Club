@@ -36,7 +36,7 @@ func TestOpen_Permissions(t *testing.T) {
 		t.Errorf("data dir perm = %o, want 0700", info.Mode().Perm())
 	}
 
-	dbInfo, err := os.Stat(filepath.Join(dir, "booktracker.db"))
+	dbInfo, err := os.Stat(filepath.Join(dir, "bookclub.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestUserCRUD(t *testing.T) {
 		t.Errorf("upsert created new user: %d vs %d", u.ID, u2.ID)
 	}
 
-	if err := st.SetUserToken(ctx, u.ID, []byte("ciphertext"), "Book Tracker", true); err != nil {
+	if err := st.SetUserToken(ctx, u.ID, []byte("ciphertext"), "Memos Book Club", true); err != nil {
 		t.Fatal(err)
 	}
 	got, err := st.GetUser(ctx, u.ID)

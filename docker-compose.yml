@@ -1,7 +1,8 @@
 services:
-  booktracker:
+  memos-book-club:
+    container_name: memos-book-club
     build: .
-    image: booktracker:dev
+    image: ghcr.io/jorulung/memos-book-club:latest
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -23,7 +24,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "/booktracker", "-healthcheck"]
+      test: ["CMD", "/memos-book-club", "-healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3

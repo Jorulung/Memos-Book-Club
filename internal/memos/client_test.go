@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"booktracker/internal/memos"
+	"memos-book-club/internal/memos"
 )
 
 func TestSignIn_CreatesPAT(t *testing.T) {
@@ -30,7 +30,7 @@ func TestSignIn_CreatesPAT(t *testing.T) {
 		t.Fatal("expected session token from signin")
 	}
 
-	pat, err := client.CreatePAT(ctx, sessionTok, user.Name, "Book Tracker")
+	pat, err := client.CreatePAT(ctx, sessionTok, user.Name, "Memos Book Club")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestSpaces(t *testing.T) {
 
 	// Get a valid PAT.
 	u, sessTok, _ := client.SignIn(ctx, "steven", "secret")
-	pat, _ := client.CreatePAT(ctx, sessTok, u.Name, "Book Tracker")
+	pat, _ := client.CreatePAT(ctx, sessTok, u.Name, "Memos Book Club")
 
 	sp, err := client.CreateSpace(ctx, pat.Token, "Books", "My books")
 	if err != nil {

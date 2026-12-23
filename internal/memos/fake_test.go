@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"booktracker/internal/memos"
+	"memos-book-club/internal/memos"
 )
 
 // fakeMemos is a minimal in-memory implementation of the Memos API surface

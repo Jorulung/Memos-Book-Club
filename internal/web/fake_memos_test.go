@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"booktracker/internal/memos"
+	"memos-book-club/internal/memos"
 )
 
 // fakeMemosForWeb is a duplicate of the memos-package fake, kept here so the

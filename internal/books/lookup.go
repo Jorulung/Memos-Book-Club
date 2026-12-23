@@ -115,7 +115,7 @@ func (o *OpenLibrary) get(ctx context.Context, address string) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("bad request")
 	}
-	req.Header.Set("User-Agent", "BookTracker/0.1 (self-hosted)")
+	req.Header.Set("User-Agent", "MemosBookClub/0.1 (self-hosted)")
 	resp, err := o.hc.Do(req)
 	if err != nil {
 		return nil, errors.New("lookup unreachable") // the URL may hold a key

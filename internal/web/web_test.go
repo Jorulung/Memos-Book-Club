@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"booktracker/internal/auth"
-	"booktracker/internal/store"
+	"memos-book-club/internal/auth"
+	"memos-book-club/internal/store"
 )
 
 func TestHealthz(t *testing.T) {

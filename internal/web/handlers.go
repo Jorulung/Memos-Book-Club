@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"net/netip"
 
-	"booktracker/internal/auth"
-	"booktracker/internal/config"
-	"booktracker/internal/store"
+	"memos-book-club/internal/auth"
+	"memos-book-club/internal/config"
+	"memos-book-club/internal/store"
 )
 
 var (

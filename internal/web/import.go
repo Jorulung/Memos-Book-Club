@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"booktracker/internal/books"
-	"booktracker/internal/store"
+	"memos-book-club/internal/books"
+	"memos-book-club/internal/store"
 )
 
 var coverLineRe = regexp.MustCompile(`!\[cover\]\(([^)\s]+)\)`)

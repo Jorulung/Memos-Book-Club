@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"booktracker/internal/memos"
+	"memos-book-club/internal/memos"
 )
 
 // onboarding: pick or create a space
