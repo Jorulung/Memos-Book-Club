@@ -25,8 +25,6 @@ func (s *Server) bookRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /books/add", s.requireAuth(s.handleAddPage))
 	mux.HandleFunc("GET /books/export.csv", s.requireAuth(s.handleExport))
 	mux.HandleFunc("POST /books", s.requireAuth(s.handleAdd))
-	mux.HandleFunc("GET /import", s.requireAuth(s.handleImportPage))
-	mux.HandleFunc("POST /import", s.requireAuth(s.handleImport))
 	mux.HandleFunc("GET /books/{id}", s.requireAuth(s.handleBook))
 	mux.HandleFunc("POST /books/{id}", s.requireAuth(s.handleBookSave))
 	mux.HandleFunc("POST /books/{id}/delete", s.requireAuth(s.handleBookDelete))

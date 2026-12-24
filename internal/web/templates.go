@@ -54,7 +54,7 @@ func (s *Server) loadTemplates() error {
 	pages := []string{
 		"login", "onboarding-space", "onboarding-visibility",
 		"spaces", "space-detail", "home", "error",
-		"add", "library", "book", "want", "settings", "scan", "stats", "signout", "import",
+		"add", "library", "book", "want", "settings", "scan", "stats", "signout",
 	}
 	for _, page := range pages {
 		t, err := template.New("layout.html").Funcs(templateFuncs).ParseFS(templateFS,

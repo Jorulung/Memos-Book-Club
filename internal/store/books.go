@@ -65,11 +65,6 @@ func updateBook(ctx context.Context, db execer, userID int64, b books.Book) erro
 		b.StartedOn, b.FinishedOn, b.Notes, b.MemoID, b.MemoName, b.SyncedContent, b.SyncState, userID, b.ID))
 }
 
-// SetCover stores the cover address of the user's own book. UpdateBook leaves it alone.
-func (s *Store) SetCover(ctx context.Context, userID, id int64, url string) error {
-	return oneRow(s.db.ExecContext(ctx, `UPDATE books SET cover_url=? WHERE user_id=? AND id=?`, url, userID, id))
-}
-
 // SaveSync stores a book and replaces its open conflicts.
 func (s *Store) SaveSync(ctx context.Context, userID int64, b books.Book, conflicts []books.Conflict) error {
 	tx, err := s.db.BeginTx(ctx, nil)

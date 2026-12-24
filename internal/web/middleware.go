@@ -76,11 +76,7 @@ func (s *Server) maxBodyMiddleware(limit int64) func(http.Handler) http.Handler 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Body != nil {
-				n := limit
-				if r.URL.Path == "/import" {
-					n = maxImport + 64<<10 // room for the multipart wrapping
-				}
-				r.Body = http.MaxBytesReader(w, r.Body, n)
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 			next.ServeHTTP(w, r)
 		})

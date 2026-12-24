@@ -74,7 +74,7 @@ func (s *Server) Handler() http.Handler {
 	h := http.Handler(mux)
 	h = s.csrfMiddleware(h)
 	h = s.sessionMiddleware(h)
-	h = s.maxBodyMiddleware(1 << 20)(h) // forms; CSV upload gets more
+	h = s.maxBodyMiddleware(1 << 20)(h) // forms only; raise per route for CSV upload
 	h = s.headersMiddleware(h)
 	h = s.recoverMiddleware(h)
 	h = s.loggingMiddleware(h)
