@@ -137,7 +137,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	unlock()
-	go s.finishImport(s.lookupCtx(r), uid, ids)
+	go s.finishImport(r.Context(), uid, ids)
 	if err != nil {
 		show("Error", fmt.Sprintf("Import stopped after %d books. Try the same file again.", len(ids)))
 		return
@@ -148,7 +148,7 @@ func (s *Server) handleImport(w http.ResponseWriter, r *http.Request) {
 // finishImport finds covers and creates memos slowly, to respect rate limits.
 // Anything left over stays "pending" for the next sync.
 func (s *Server) finishImport(ctx context.Context, uid int64, ids []int64) {
-	ctx = context.WithoutCancel(ctx) // keeps the user's lookup key
+	ctx = context.WithoutCancel(ctx) // the request ends before this does
 	for _, id := range ids {
 		if b, err := s.store.GetBook(ctx, uid, id); err == nil && b.CoverURL == "" && b.ISBN != "" {
 			if found, err := s.lookup.Search(ctx, b.ISBN); err == nil && len(found) > 0 && found[0].CoverURL != "" {

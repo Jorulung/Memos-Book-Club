@@ -1,6 +1,6 @@
 {{define "content"}}
 <h1>Library</h1>
-<p class="actions">{{range $t := .Data.Tabs}}<a class="button" href="/books?tab={{index $t 0}}"{{if eq $.Data.Tab (index $t 0)}} aria-current="page"{{end}}>{{index $t 1}}</a>{{end}}<a class="button" href="/books/export.csv">Export CSV</a></p>
+<p class="actions">{{range $t := .Data.Tabs}}<a class="button" href="/books?tab={{index $t 0}}"{{if eq $.Data.Tab (index $t 0)}} aria-current="page"{{end}}>{{index $t 1}}</a>{{end}}<a class="button" href="/books/export.csv">Export CSV</a><a class="button" href="/import">Import CSV</a></p>
 <form method="post" action="/sync" class="actions">
   <input type="hidden" name="_token" value="{{.CSRFToken}}">
   <button class="button">Sync now</button>
