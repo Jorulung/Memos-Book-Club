@@ -13,10 +13,13 @@ before trusting it with anything important.
 
 ## What it does
 
-- Add books by ISBN or title search, by hand, or by scanning the barcode (one at a time or a whole shelf)
-- Library and "Want to Read" lists, with status, rating, dates, owned flag and notes
-- Two-way sync: edits made in the app or in Memos are carried across, and you choose when both changed
-- Basic reading stats and CSV export
+- **Add books** by ISBN or title search, by hand, or by scanning the barcode (one at a time or a whole shelf)
+- **Check before you buy:** scan or search a book to see whether it is already on your lists
+- **Track reading** with status, rating, start and finish dates, an owned flag and notes
+- **Browse** your library as a grid or list, with tabs, search and sorting, plus a "Want to Read" list
+- **Sync both ways** with Memos. If the same field changed in both places, you choose which to keep
+- **Import** a Goodreads export, and **export** your library as CSV
+- **See stats:** books finished per month and year, average rating and average days to finish
 - Light, dark and paper themes
 
 ## Make a separate Memos account first
@@ -45,7 +48,7 @@ imports memos written by the account it is signed in with.
 ## Install
 
 ```sh
-git clone <this repository> memos-book-club
+git clone https://github.com/Jorulung/Memos-Book-Club.git memos-book-club
 cd memos-book-club
 cp .env.example .env
 ```
@@ -95,7 +98,15 @@ from the file and enter your server's address when you sign in. To update, use *
    off, create a personal access token in Memos and paste it instead.
 2. Pick or create a space.
 3. Choose who can see the book memos.
-4. Add a book.
+4. Add a book, or import your Goodreads library.
+
+## Import from Goodreads
+
+Export your library from Goodreads as CSV, then choose **Import CSV** at the bottom of the Library page.
+Files must be under 10 MB. Books you already have are skipped. Each new book gets a memo, which space
+members may see. Memos are created slowly to respect rate limits, so a large import takes a while.
+
+The same page accepts a CSV exported from this app.
 
 ## Removing books
 
@@ -116,8 +127,15 @@ Set these in `.env`.
 | `TRUSTED_PROXY_CIDRS` | no | Your reverse proxy's address, so the app can tell that visitors use HTTPS |
 | `GOOGLE_BOOKS_KEY` | no | API key for the Google Books fallback search |
 
-The settings page in the app has the theme and the "Want to Read" memo switch. The app owns that memo
-and overwrites edits made to it in Memos.
+### In the app
+
+The **Settings** page has:
+
+- Theme
+- The "Want to Read" memo. The app owns this memo and overwrites edits made to it in Memos
+- Who can see new book memos. Existing memos keep their setting
+- Live updates from Memos, and how often to check in the background
+- Your own Google Books API key
 
 ## Privacy
 
@@ -150,14 +168,18 @@ docker compose up -d --build
 Needs Go 1.25 or newer.
 
 ```sh
-MEMOS_URL=http://localhost:5230 SECRET_KEY="$(openssl rand -base64 48)" \
-  DATA_DIR=./data COOKIE_SECURE=false go run ./cmd/memos-book-club
+MEMOS_URL=http://localhost:5230 DATA_DIR=./data COOKIE_SECURE=false \
+  go run ./cmd/memos-book-club
 ```
 
-This makes a new key on every start, so for regular use generate one once and reuse it.
+On first start a secret key is created in `./data/secret.key`. Keep that folder private and backed up.
 
 ## Third-party code
 
 Barcode scanning uses [`@zxing/browser`](https://github.com/zxing-js/browser) 0.2.1 (MIT) and
 [`@zxing/library`](https://github.com/zxing-js/library) (Apache 2.0), bundled in `web/static/vendor/`
 with their licences.
+
+## License
+
+See [LICENSE](LICENSE).
