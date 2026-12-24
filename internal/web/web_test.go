@@ -55,6 +55,7 @@ func TestLogin_RateLimitsAfter5Failures(t *testing.T) {
 	env := newTestEnv(t)
 	for i := 0; i < 5; i++ {
 		resp := env.postForm(t, "/login", url.Values{
+			"server":   {env.memos.URL},
 			"username": {"steven"},
 			"password": {"wrong"},
 		}, nil)
@@ -64,6 +65,7 @@ func TestLogin_RateLimitsAfter5Failures(t *testing.T) {
 		}
 	}
 	resp := env.postForm(t, "/login", url.Values{
+		"server":   {env.memos.URL},
 		"username": {"steven"},
 		"password": {"wrong"},
 	}, nil)
@@ -162,6 +164,7 @@ func TestSessionRotation_LoginChangesCookie(t *testing.T) {
 	resp.Body.Close()
 
 	resp = env.postForm(t, "/login", url.Values{
+		"server":   {env.memos.URL},
 		"username": {"steven"},
 		"password": {"secret"},
 	}, nil)
@@ -237,7 +240,7 @@ func TestOnboarding_SpaceSelection(t *testing.T) {
 	// Home loads.
 	resp = env.get(t, "/")
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if loc := resp.Header.Get("Location"); loc != "/books" {
 		t.Fatalf("home status = %d", resp.StatusCode)
 	}
 }

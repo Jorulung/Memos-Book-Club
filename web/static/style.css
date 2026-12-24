@@ -305,3 +305,74 @@ details.card .book { margin-top: 8px; }
 .bar { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; }
 .bar span:first-child { width: 72px; }
 .bar meter { flex: 1; }
+
+/* Library */
+.library-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.menu > summary { cursor: pointer; list-style: none; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+.toolbar input, .content .toolbar select { margin: 0; width: auto; }
+.toolbar input[type=search] { flex: 1; min-width: 160px; }
+.shelf { display: grid; gap: 16px; }
+.shelf.grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.item { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.item-link { display: flex; flex-direction: column; gap: 8px; color: inherit; text-decoration: none; }
+.item .cover { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+span.cover.blank { display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; font-family: var(--font-serif); color: var(--mu-text-secondary); border: 1px solid var(--mu-edge); }
+.item-text { display: flex; flex-direction: column; min-width: 0; }
+.stars { color: var(--mu-warning); font-size: 16px; letter-spacing: 1px; }
+.shelf.list { gap: 0; }
+.list .item { flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--mu-line); }
+.list .item-link { flex: 1; flex-direction: row; align-items: center; gap: 12px; min-width: 0; }
+.list .item .cover { width: 48px; flex: none; }
+.list span.cover.blank { font-size: 0; }
+
+/* Soft pill buttons. One filled button for the main action, the rest quiet. */
+.button, .nav-item { border: 0; border-radius: 999px; padding: 0 14px; }
+.button { display: inline-flex; background: var(--mu-well); }
+.button:hover { background: var(--mu-selected); }
+.button.primary { background: var(--mu-primary); color: var(--mu-on-primary); }
+.button.primary:hover { background: var(--mu-primary-hover); }
+.button.ghost, .nav-item { background: transparent; }
+.button.ghost { color: var(--mu-text-secondary); }
+.button.ghost:hover, .nav-item:hover { background: var(--mu-hover); color: var(--mu-text); }
+.button.danger { background: var(--mu-danger-soft); color: var(--mu-danger); }
+.nav-item[aria-current="page"] { background: var(--mu-selected); }
+.content input:not([type=checkbox], [type=radio], [type=hidden]), .content select { border-radius: 999px; padding-inline: 14px; }
+summary.nav-item { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+
+.dropdown { position: relative; }
+.dropdown-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; display: flex; flex-direction: column; min-width: 160px; padding: 6px; background: var(--mu-surface); border: 1px solid var(--mu-line); border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+
+.segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin: 0; border-radius: 20px; background: var(--mu-well); }
+.segmented .button { background: transparent; color: var(--mu-text-secondary); }
+.segmented .button[aria-current="page"] { background: var(--mu-surface); color: var(--mu-text); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* A roomier library */
+.toolbar { gap: 12px; margin: 16px 0 24px; align-items: center; }
+.toolbar input[type=search] { flex-basis: 100%; }
+.toolbar .segmented { margin-inline-start: auto; }
+.shelf.grid { gap: 28px 20px; }
+.shelf.grid .menu { align-self: flex-start; }
+.list .item { padding: 14px 0; }
+.library-foot { justify-content: center; margin-top: 32px; }
+
+/* The ⋯ menu floats over the page, so its button never moves. */
+.menu { position: relative; }
+.menu .dropdown-panel { width: 220px; }
+.shelf.grid .menu .dropdown-panel { left: 0; right: auto; }
+.menu .dropdown-panel form { display: flex; flex-direction: column; margin: 0; }
+.menu .dropdown-panel form + form { border-top: 1px solid var(--mu-line); margin-top: 4px; padding-top: 4px; }
+.menu .dropdown-panel .button { justify-content: flex-start; color: var(--mu-text); }
+.menu .dropdown-panel .button.remove { color: var(--mu-danger); }
+
+/* Book page: big cover on the left, everything else on the right. */
+.detail { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; margin-top: 12px; align-items: start; }
+.detail h1 { font: 600 28px/34px var(--font-serif); margin-top: 0; }
+.detail-cover .cover { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+.synopsis { white-space: pre-line; font: 15px/24px var(--font-serif); max-height: 240px; overflow-y: auto; }
+@media (max-width: 600px) {
+  .detail { grid-template-columns: 1fr; gap: 16px; }
+  .detail-cover { width: 180px; justify-self: center; }
+}

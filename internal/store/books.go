@@ -167,3 +167,8 @@ func (s *Store) IgnoredMemos(ctx context.Context, userID int64) (map[string]bool
 	}
 	return out, rows.Err()
 }
+
+func (s *Store) SetCover(ctx context.Context, userID, id int64, url string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE books SET cover_url=? WHERE user_id=? AND id=?`, url, userID, id)
+	return err
+}

@@ -48,13 +48,12 @@ imports memos written by the account it is signed in with.
 git clone <this repository> memos-book-club
 cd memos-book-club
 cp .env.example .env
-openssl rand -base64 48          # paste the result into SECRET_KEY in .env
 ```
 
 Then choose where Memos runs, by editing `.env`:
 
-- **You already run Memos:** set `MEMOS_URL` to an address the app's container can reach.
-  Inside Docker, `localhost` is the container itself.
+- **You already run Memos:** enter its address when you sign in. It must be reachable from the app's
+  container, where `localhost` is the container itself. `MEMOS_URL` pre-fills the field.
 - **You want Memos started too:** remove the `#` from `COMPOSE_PROFILES=with-memos` and keep
   `MEMOS_URL=http://memos:5230`.
 
@@ -67,11 +66,15 @@ docker compose up -d --build
 The app is on port 8080 and the bundled Memos on port 5230. If you started a new Memos, open it and
 register your admin account right away, before anyone else can.
 
-**Sign-in needs HTTPS by default.** Put the app behind a reverse proxy such as Caddy, or use Tailscale.
-For a quick test over plain HTTP, set `COOKIE_SECURE=false` in `.env`.
+**Use HTTPS.** Put the app behind a reverse proxy such as Caddy, or use Tailscale. Plain HTTP works,
+but sends your password unencrypted. Set `COOKIE_SECURE=true` to require HTTPS.
 
-Do not expose it to the internet unless you need to. Anyone with an account on your Memos server can
-sign in to the app.
+Do not expose it to the internet unless you need to. Unless you set `ALLOWED_MEMOS_URLS`, anyone who
+can reach the app can sign in with any Memos server, and make the app connect to addresses on your
+network.
+
+**Upgrading:** back up the data volume, then set `MEMOS_URL` to the server you used before (the old
+bundled default was `http://memos:5230`) before the first start, so accounts and books carry over.
 
 ## Install with Portainer
 
@@ -79,13 +82,12 @@ This uses the published image, so there is nothing to build.
 
 1. In Portainer, choose **Stacks**, then **Add stack**, then **Web editor**.
 2. Paste in the contents of [`portainer-compose.yml`](portainer-compose.yml).
-3. Under **Environment variables**, add `SECRET_KEY`: random text of at least 32 characters, such as
-   the output of `openssl rand -base64 48`. Add `COOKIE_SECURE` = `false` only for testing over plain HTTP.
+3. No environment variables are required. If you already set `SECRET_KEY`, keep it.
 4. Deploy the stack. Memos is on port 5230: open it first and register your admin account.
 5. Open Book Club on port 8080.
 
 The stack includes Memos. If you already run it, delete the `memos` service and the `memos-data` volume
-from the file and add `MEMOS_URL` with your server's address. To update, use **Update the stack** with image re-pulling turned on.
+from the file and enter your server's address when you sign in. To update, use **Update the stack** with image re-pulling turned on.
 
 ## First run
 
@@ -106,10 +108,11 @@ Set these in `.env`.
 
 | Name | Required | What it does |
 | --- | --- | --- |
-| `MEMOS_URL` | yes | Where the app reaches Memos |
-| `SECRET_KEY` | yes | At least 32 characters; protects stored tokens and sessions |
+| `MEMOS_URL` | no | Pre-fills the server field. Required once when upgrading, to keep existing accounts |
+| `ALLOWED_MEMOS_URLS` | no | Comma-separated servers people may sign in to. Empty allows any |
+| `SECRET_KEY` | no | At least 32 characters. Empty: one is created in the data volume. Keep yours if you have one |
 | `COMPOSE_PROFILES` | no | `with-memos` also starts Memos |
-| `COOKIE_SECURE` | no | Default `true`. `false` only for testing over plain HTTP |
+| `COOKIE_SECURE` | no | Empty: detected from each request. `true` requires HTTPS |
 | `TRUSTED_PROXY_CIDRS` | no | Your reverse proxy's address, so the app can tell that visitors use HTTPS |
 | `GOOGLE_BOOKS_KEY` | no | API key for the Google Books fallback search |
 
@@ -125,7 +128,8 @@ are not uploaded. Book memos include your notes, so anyone who can see the memo 
 ## Backups and updates
 
 The `bookclub-data` volume holds encrypted Memos tokens, your library and your notes in plain text.
-Keep backups private, and keep a copy of `SECRET_KEY`: if it changes, everyone has to sign in again.
+Keep backups private: unless you set `SECRET_KEY`, the backup holds `secret.key`, which unlocks the stored
+tokens. If you set it, keep a copy. If the key changes, everyone has to sign in again.
 
 To back it up, stop the app and run:
 

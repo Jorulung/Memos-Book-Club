@@ -26,7 +26,7 @@ func TestBookPagesAndIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := e.store.UpsertUser(ctx, "users/other")
+	other, err := e.store.UpsertUser(ctx, e.memos.URL, "users/other")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -36,7 +36,12 @@ var cssVersion = func() string {
 }()
 
 var templateFuncs = template.FuncMap{
-	"coverHash":  coverHash,
+	"coverHash": coverHash,
+	"stars": func(n int) string {
+		n = min(max(n, 0), 5)
+		return strings.Repeat("★", n) + strings.Repeat("☆", 5-n)
+	},
+	"lower":      strings.ToLower,
 	"cssVersion": func() string { return cssVersion },
 	// spaceID and username drop the resource prefix Memos puts on names.
 	"spaceID":  func(name string) string { return strings.TrimPrefix(name, "spaces/") },
@@ -53,8 +58,8 @@ func (s *Server) loadTemplates() error {
 	s.tmpls = make(map[string]*templateSet)
 	pages := []string{
 		"login", "onboarding-space", "onboarding-visibility",
-		"spaces", "space-detail", "home", "error",
-		"add", "library", "book", "want", "settings", "scan", "stats", "signout",
+		"spaces", "space-detail", "error",
+		"add", "library", "book", "want", "settings", "import", "scan", "stats", "signout",
 	}
 	for _, page := range pages {
 		t, err := template.New("layout.html").Funcs(templateFuncs).ParseFS(templateFS,

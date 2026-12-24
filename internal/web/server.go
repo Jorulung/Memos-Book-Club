@@ -9,7 +9,6 @@ import (
 	"memos-book-club/internal/auth"
 	"memos-book-club/internal/books"
 	"memos-book-club/internal/config"
-	"memos-book-club/internal/memos"
 	"memos-book-club/internal/store"
 )
 
@@ -17,7 +16,6 @@ type Deps struct {
 	Cfg    *config.Config
 	Store  *store.Store
 	Crypto *auth.Crypto
-	Memos  *memos.Client
 	Logger *slog.Logger
 }
 
@@ -25,13 +23,13 @@ type Server struct {
 	cfg    *config.Config
 	store  *store.Store
 	crypto *auth.Crypto
-	memos  *memos.Client
 	lookup *books.OpenLibrary
 	locks  sync.Map // user id to *sync.Mutex
 	// when each user last pulled from Memos on opening the library
 	pulled sync.Map
 	// users with a live stream starting or running, and those connected
 	watching, live sync.Map
+	liveCancel     sync.Map // user id to context.CancelFunc
 	debounce       time.Duration
 	// pending "Want to Read" memo updates
 	timerMu sync.Mutex
@@ -49,7 +47,6 @@ func NewServer(d Deps) (*Server, error) {
 		cfg:             d.Cfg,
 		store:           d.Store,
 		crypto:          d.Crypto,
-		memos:           d.Memos,
 		lookup:          books.NewOpenLibrary(),
 		timers:          map[int64]*time.Timer{},
 		debounce:        3 * time.Second,

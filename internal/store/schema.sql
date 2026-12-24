@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    memos_user TEXT NOT NULL UNIQUE,
+    server TEXT NOT NULL DEFAULT '',
+    memos_user TEXT NOT NULL,
     token_encrypted BLOB,
     token_name TEXT NOT NULL DEFAULT '',
     app_created_token INTEGER NOT NULL DEFAULT 0,
@@ -9,7 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
     tz TEXT NOT NULL DEFAULT 'UTC',
     want_list_enabled INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    UNIQUE(server, memos_user)
 );
 
 CREATE TABLE IF NOT EXISTS sessions (

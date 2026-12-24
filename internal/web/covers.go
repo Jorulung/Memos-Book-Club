@@ -1,12 +1,14 @@
 package web
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"memos-book-club/internal/books"
 )
@@ -48,4 +50,22 @@ func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	_, _ = w.Write(img)
+}
+
+// synopsis is fetched once per book and kept next to the covers. It is not
+// written to the memo.
+func (s *Server) synopsis(ctx context.Context, b books.Book) string {
+	dir := filepath.Join(s.cfg.DataDir, "synopsis")
+	sum := sha256.Sum256([]byte(b.ISBN + "\n" + b.Title + "\n" + b.Authors))
+	path := filepath.Join(dir, hex.EncodeToString(sum[:])+".txt")
+	if text, err := os.ReadFile(path); err == nil {
+		return string(text)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	text, err := s.lookup.Synopsis(ctx, b)
+	if err == nil && os.MkdirAll(dir, 0o700) == nil {
+		_ = os.WriteFile(path, []byte(text), 0o600)
+	}
+	return text
 }

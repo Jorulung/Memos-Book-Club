@@ -15,7 +15,6 @@ import (
 
 	"memos-book-club/internal/auth"
 	"memos-book-club/internal/config"
-	"memos-book-club/internal/memos"
 	"memos-book-club/internal/store"
 	"memos-book-club/internal/web"
 )
@@ -37,6 +36,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	if err := cfg.LoadSecret(); err != nil {
+		logger.Error("secret key", "err", err)
+		os.Exit(1)
+	}
+
 	crypto, err := auth.NewCrypto([]byte(cfg.SecretKey))
 	if err != nil {
 		logger.Error("crypto", "err", err)
@@ -50,17 +54,18 @@ func main() {
 	}
 	defer st.Close()
 
-	memosClient, err := memos.NewClient(cfg.MemosURL, cfg.TrustedProxyCIDRs)
-	if err != nil {
-		logger.Error("memos client", "err", err)
-		os.Exit(1)
+	// Accounts from before per-user servers belong to MEMOS_URL.
+	if cfg.MemosURL != "" {
+		if err := st.AssignServer(context.Background(), cfg.MemosURL); err != nil {
+			logger.Error("assign server", "err", err)
+			os.Exit(1)
+		}
 	}
 
 	srv, err := web.NewServer(web.Deps{
 		Cfg:    cfg,
 		Store:  st,
 		Crypto: crypto,
-		Memos:  memosClient,
 		Logger: logger,
 	})
 	if err != nil {

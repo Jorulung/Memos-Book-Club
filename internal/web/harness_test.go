@@ -13,7 +13,6 @@ import (
 
 	"memos-book-club/internal/auth"
 	"memos-book-club/internal/config"
-	"memos-book-club/internal/memos"
 	"memos-book-club/internal/store"
 )
 
@@ -52,13 +51,9 @@ func newTestEnv(t *testing.T) *testEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mc, err := memos.NewClient(cfg.MemosURL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
 
-	s, err := NewServer(Deps{Cfg: cfg, Store: st, Crypto: crypto, Memos: mc, Logger: logger})
+	s, err := NewServer(Deps{Cfg: cfg, Store: st, Crypto: crypto, Logger: logger})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +110,7 @@ func (e *testEnv) postForm(t *testing.T, path string, values url.Values, extra m
 func (e *testEnv) login(t *testing.T) {
 	t.Helper()
 	resp := e.postForm(t, "/login", url.Values{
+		"server":   {e.memos.URL},
 		"username": {"steven"},
 		"password": {"secret"},
 	}, nil)

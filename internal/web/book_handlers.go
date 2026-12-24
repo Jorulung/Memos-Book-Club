@@ -38,6 +38,8 @@ func (s *Server) bookRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /scan/lookup", s.requireAuth(s.handleScanLookup))
 	mux.HandleFunc("GET /stats", s.requireAuth(s.handleStats))
 	mux.HandleFunc("GET /covers/{hash}", s.requireAuth(s.handleCover))
+	mux.HandleFunc("GET /import", s.requireAuth(s.handleImportPage))
+	mux.HandleFunc("POST /import", s.requireAuth(s.handleImport))
 	mux.HandleFunc("GET /signout", s.requireAuth(s.handleSignOutPage))
 	mux.HandleFunc("GET /want", s.requireAuth(s.handleWant))
 }
@@ -52,7 +54,7 @@ func (s *Server) handleAddPage(w http.ResponseWriter, r *http.Request) {
 	d := addData{Query: strings.TrimSpace(r.URL.Query().Get("q"))}
 	if d.Query != "" && len(d.Query) <= 200 {
 		var err error
-		if d.Results, err = s.lookup.Search(r.Context(), d.Query); err != nil {
+		if d.Results, err = s.lookup.Search(s.lookupCtx(r), d.Query); err != nil {
 			d.Error = "Lookup is unavailable. Enter the book below."
 		} else if len(d.Results) == 0 {
 			d.Error = "Nothing found. Enter the book below."
@@ -298,7 +300,13 @@ func (s *Server) handleBook(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, 500, "Could not read the book.")
 		return
 	}
+	// Back returns to the list the person came from, filters included.
+	back := "/books"
+	if u, err := url.Parse(r.Referer()); err == nil && u.Host == r.Host && (u.Path == "/books" || u.Path == "/want") {
+		back = u.RequestURI()
+	}
 	s.render(w, r, "book", pageData{Title: b.Title, Data: map[string]any{
+		"Back": back, "Synopsis": s.synopsis(r.Context(), b),
 		"Book": b, "Statuses": books.Statuses, "Ratings": []int{1, 2, 3, 4, 5}, "Conflicts": conflicts, "Version": version(b),
 		"New": r.URL.Query().Get("new"), "Skip": afterAdd(r.URL.Query().Get("new"), b.ID)}})
 }
@@ -363,11 +371,11 @@ func (s *Server) handleBookDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.FormValue("delete_memo") != "" && b.MemoName != "" {
-		token, _, ok := s.userToken(w, r)
+		token, user, ok := s.userToken(w, r)
 		if !ok {
 			return
 		}
-		if err := s.memos.DeleteMemo(r.Context(), token, b.MemoName); err != nil && statusOf(err) != http.StatusNotFound {
+		if err := s.memosFor(user).DeleteMemo(r.Context(), token, b.MemoName); err != nil && statusOf(err) != http.StatusNotFound {
 			s.renderError(w, r, 502, "Memos did not delete the memo, so the book was kept. Try again.")
 			return
 		}
@@ -469,6 +477,19 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 	s.renderLibrary(w, r, syncMessage(r.URL.Query()))
 }
 
+func sortBooks(list []books.Book, by string) {
+	text := func(a, b string) int { return cmp.Compare(strings.ToLower(a), strings.ToLower(b)) }
+	less := map[string]func(a, b books.Book) int{
+		"added":  func(a, b books.Book) int { return cmp.Compare(b.ID, a.ID) },
+		"title":  func(a, b books.Book) int { return text(a.Title, b.Title) },
+		"author": func(a, b books.Book) int { return text(a.Authors, b.Authors) },
+		"rating": func(a, b books.Book) int { return cmp.Compare(b.Rating, a.Rating) },
+	}[by]
+	if less != nil {
+		slices.SortStableFunc(list, less)
+	}
+}
+
 func (s *Server) renderLibrary(w http.ResponseWriter, r *http.Request, message string) {
 	uid := userFromCtx(r.Context()).ID
 	// Opening the library fetches new memos, at most once a minute.
@@ -486,10 +507,23 @@ func (s *Server) renderLibrary(w http.ResponseWriter, r *http.Request, message s
 	q, tab := r.URL.Query().Get("q"), r.URL.Query().Get("tab")
 	status, owned := r.URL.Query().Get("status"), r.URL.Query().Get("owned") != ""
 	all = slices.DeleteFunc(all, func(b books.Book) bool {
-		return !matches(b, q) || (status != "" && b.Status != status) || (owned && !b.Owned) || (tab == "owned" && !b.Owned) || (tab == "read" && b.Status != "finished")
+		return !matches(b, q) || (status != "" && b.Status != status) || (owned && !b.Owned) || (tab == "owned" && !b.Owned) || (tab == "read" && b.Status != "finished") ||
+			(tab == "reading" && b.Status != "reading") || (tab == "to-read" && b.Status != "to-read")
 	})
-	s.render(w, r, "library", pageData{Title: "Library", Data: map[string]any{"Books": all, "Q": q, "Tab": tab, "Status": status, "Owned": owned, "Statuses": books.Statuses, "Back": backTo(r.URL.RequestURI()),
-		"Tabs": [][]string{{"", "All"}, {"owned", "Owned"}, {"read", "Read"}}, "Message": message}})
+	sort := r.URL.Query().Get("sort")
+	sortBooks(all, sort)
+	// The chosen view is remembered in a cookie.
+	view := r.URL.Query().Get("view")
+	if view == "grid" || view == "list" {
+		http.SetCookie(w, &http.Cookie{Name: "view", Value: view, Path: "/", MaxAge: 31536000, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	} else if c, err := r.Cookie("view"); err == nil && c.Value == "list" {
+		view = "list"
+	} else {
+		view = "grid"
+	}
+	s.render(w, r, "library", pageData{Title: "Library", Data: map[string]any{"Books": all, "Q": q, "Tab": tab, "Status": status, "Owned": owned, "Sort": sort, "View": view,
+		"Sorts": [][]string{{"", "Default order"}, {"added", "Recently added"}, {"title", "Title"}, {"author", "Author"}, {"rating", "Highest rated"}}, "Back": backTo(r.URL.RequestURI()),
+		"Tabs": [][]string{{"", "All"}, {"reading", "Reading"}, {"to-read", "To read"}, {"read", "Read"}, {"owned", "Owned"}}, "Message": message}})
 }
 
 func (s *Server) handleWant(w http.ResponseWriter, r *http.Request) {
@@ -502,7 +536,7 @@ func (s *Server) handleWant(w http.ResponseWriter, r *http.Request) {
 	data := map[string]any{"Q": q, "Search": search, "Added": s.addedTitle(r), "Back": "/want"}
 	if search != "" && len(search) <= 200 {
 		data["Back"] = backTo(r.URL.RequestURI())
-		found, err := s.lookup.Search(r.Context(), search)
+		found, err := s.lookup.Search(s.lookupCtx(r), search)
 		if isbn, ok := books.CleanISBN(search); ok {
 			// A book you have is shown even if the lookup fails.
 			if i := slices.IndexFunc(all, func(b books.Book) bool { return b.ISBN == isbn }); i >= 0 {

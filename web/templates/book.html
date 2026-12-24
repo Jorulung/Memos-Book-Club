@@ -1,8 +1,12 @@
 {{define "content"}}
 {{$b := .Data.Book}}
+<a class="button ghost" href="{{.Data.Back}}">← Back</a>
+<div class="detail">
+<div class="detail-cover">{{if coverHash $b.CoverURL}}{{template "cover" $b}}{{else}}<span class="cover blank" aria-hidden="true">{{$b.Title}}</span>{{end}}</div>
+<div>
 <h1>{{$b.Title}}</h1>
-{{template "cover" $b}}
 <p class="muted">{{$b.Authors}}{{if $b.Year}} · {{$b.Year}}{{end}}{{if $b.ISBN}} · ISBN {{$b.ISBN}}{{end}}<br>Memos: {{$b.SyncState}}</p>
+{{with .Data.Synopsis}}<p class="synopsis">{{.}}</p>{{end}}
 {{if .Data.Skip}}
 <p class="card" role="status"><strong>Added.</strong> Set the status, rating and anything else, or skip.</p>
 {{else}}
@@ -60,4 +64,6 @@
   <button class="button danger">Remove book</button>
 </form>
 {{end}}
+</div>
+</div>
 {{end}}

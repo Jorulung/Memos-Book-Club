@@ -14,6 +14,10 @@
   <form method="post" action="/login">
     <input type="hidden" name="_token" value="{{.CSRFToken}}">
     <label>
+      Memos server
+      <input type="text" name="server" value="{{.Data.Server}}" placeholder="https://memos.example.com" inputmode="url" autocapitalize="off" spellcheck="false" required>
+    </label>
+    <label>
       Username
       <input type="text" name="username" autocomplete="username" required>
     </label>
@@ -30,6 +34,10 @@
   <p class="muted">Needed if you use SSO or have a pre-existing token.</p>
   <form method="post" action="/login/token">
     <input type="hidden" name="_token" value="{{.CSRFToken}}">
+    <label>
+      Memos server
+      <input type="text" name="server" value="{{.Data.Server}}" placeholder="https://memos.example.com" inputmode="url" autocapitalize="off" spellcheck="false" required>
+    </label>
     <label>
       Token
       <input type="password" name="token" autocomplete="off" required>

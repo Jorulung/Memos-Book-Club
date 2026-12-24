@@ -23,7 +23,7 @@ func (s *Server) handleScanLookup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not a valid ISBN", http.StatusNotFound)
 		return
 	}
-	res, err := s.lookup.Search(r.Context(), isbn)
+	res, err := s.lookup.Search(s.lookupCtx(r), isbn)
 	if err != nil {
 		http.Error(w, "lookup failed", http.StatusBadGateway)
 		return
