@@ -354,25 +354,26 @@ summary::-webkit-details-marker { display: none; }
 .toolbar input[type=search] { flex-basis: 100%; }
 .toolbar .segmented { margin-inline-start: auto; }
 .shelf.grid { gap: 28px 20px; }
-.shelf.grid .menu { align-self: flex-start; }
+.shelf.grid .menu { align-self: flex-end; }
 .list .item { padding: 14px 0; }
 .library-foot { justify-content: center; margin-top: 32px; }
 
 /* The ⋯ menu floats over the page, so its button never moves. */
 .menu { position: relative; }
 .menu .dropdown-panel { width: 220px; }
-.shelf.grid .menu .dropdown-panel { left: 0; right: auto; }
 .menu .dropdown-panel form { display: flex; flex-direction: column; margin: 0; }
 .menu .dropdown-panel form + form { border-top: 1px solid var(--mu-line); margin-top: 4px; padding-top: 4px; }
 .menu .dropdown-panel .button { justify-content: flex-start; color: var(--mu-text); }
 .menu .dropdown-panel .button.remove { color: var(--mu-danger); }
 
 /* Book page: big cover on the left, everything else on the right. */
-.detail { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; margin-top: 12px; align-items: start; }
+.detail { display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px 32px; margin-top: 12px; align-items: start; }
 .detail h1 { font: 600 28px/34px var(--font-serif); margin-top: 0; }
 .detail-cover .cover { width: 100%; height: auto; aspect-ratio: 2 / 3; }
-.synopsis { white-space: pre-line; font: 15px/24px var(--font-serif); max-height: 240px; overflow-y: auto; }
+.detail-main { grid-column: 2; grid-row: 1 / span 2; }
+.synopsis { grid-column: 1; grid-row: 2; margin: 0; white-space: pre-line; font: 14px/20px var(--mu-font-sans); color: var(--mu-text-secondary); max-height: 240px; overflow-y: auto; }
 @media (max-width: 600px) {
-  .detail { grid-template-columns: 1fr; gap: 16px; }
+  .detail { grid-template-columns: 1fr; grid-template-rows: none; gap: 16px; }
+  .detail-main, .synopsis { grid-column: 1; grid-row: auto; }
   .detail-cover { width: 180px; justify-self: center; }
 }

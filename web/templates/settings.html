@@ -5,7 +5,7 @@
   <label>Theme <select name="theme">{{range .Data.Themes}}<option value="{{.}}"{{if eq . $.Data.Theme}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label><input type="checkbox" name="want_list"{{if .Data.WantList}} checked{{end}}> Keep a "Want to Read" memo</label>
   <p class="muted">Space members may be able to see it. Edits made to it in Memos are overwritten. Turning this off leaves the memo as it is.</p>
-  <label>Who can see new book memos <select name="visibility">{{range .Data.Visibilities}}<option value="{{.}}"{{if eq . $.Data.Visibility}} selected{{end}}>{{lower .}}</option>{{end}}</select></label>
+  <label>Who can see new book memos <select name="visibility">{{range .Data.Visibilities}}<option value="{{.}}"{{if eq . $.Data.Visibility}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <p class="muted">space: space members. private: only you. protected: signed-in users. public: anyone with the link. Existing memos keep their setting; change those in Memos.</p>
   <label><input type="checkbox" name="live_updates"{{if .Data.Live}} checked{{end}}> Live updates from Memos</label>
   <label>Background check <select name="sync_minutes">{{range .Data.SyncChoices}}<option value="{{.}}"{{if eq . $.Data.SyncMinutes}} selected{{end}}>{{if eq . 0}}Off{{else}}Every {{.}} minutes{{end}}</option>{{end}}</select></label>
