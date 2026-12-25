@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -52,20 +53,32 @@ func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(img)
 }
 
-// synopsis is fetched once per book and kept next to the covers. It is not
+// bookInfo is fetched once per book and kept next to the covers. It is not
 // written to the memo.
-func (s *Server) synopsis(ctx context.Context, b books.Book) string {
-	dir := filepath.Join(s.cfg.DataDir, "synopsis")
+func (s *Server) bookInfo(ctx context.Context, b books.Book) books.Info {
+	dir := filepath.Join(s.cfg.DataDir, "info")
 	sum := sha256.Sum256([]byte(b.ISBN + "\n" + b.Title + "\n" + b.Authors))
-	path := filepath.Join(dir, hex.EncodeToString(sum[:])+".txt")
-	if text, err := os.ReadFile(path); err == nil {
-		return string(text)
+	path := filepath.Join(dir, hex.EncodeToString(sum[:])+".json")
+	var info books.Info
+	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &info) == nil {
+		return info
 	}
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	type failure struct {
+		info books.Info
+		at   time.Time
+	}
+	if v, ok := s.infoFailed.Load(path); ok && time.Since(v.(failure).at) < 10*time.Minute {
+		return v.(failure).info
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	text, err := s.lookup.Synopsis(ctx, b)
-	if err == nil && os.MkdirAll(dir, 0o700) == nil {
-		_ = os.WriteFile(path, []byte(text), 0o600)
+	info, err := s.lookup.Info(ctx, b)
+	if err != nil {
+		s.infoFailed.Store(path, failure{info, time.Now()})
+		return info
 	}
-	return text
+	if data, err := json.Marshal(info); err == nil && os.MkdirAll(dir, 0o700) == nil {
+		_ = os.WriteFile(path, data, 0o600)
+	}
+	return info
 }

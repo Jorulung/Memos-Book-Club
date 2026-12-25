@@ -153,11 +153,22 @@ func (s *Server) syncUser(ctx context.Context, userID int64) (added, skipped int
 	if lerr != nil {
 		return added, skipped, lerr
 	}
+	created := false
 	for _, b := range list {
 		// The import listing already shows this memo is unchanged. Skipping
 		// it keeps requests low: Memos limits how fast they may come.
 		if content, ok := seen[b.MemoName]; ok && b.SyncState == "synced" && content == b.SyncedContent {
 			continue
+		}
+		// New memos are spaced out, as after an import there can be many.
+		if b.MemoName == "" {
+			if created {
+				select {
+				case <-ctx.Done():
+				case <-time.After(2 * time.Second):
+				}
+			}
+			created = true
 		}
 		if ctx.Err() != nil || !s.syncOne(ctx, userID, b.ID) {
 			break

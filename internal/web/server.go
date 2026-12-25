@@ -27,6 +27,8 @@ type Server struct {
 	locks  sync.Map // user id to *sync.Mutex
 	// when each user last pulled from Memos on opening the library
 	pulled sync.Map
+	// incomplete book info from a failed lookup, kept for a while
+	infoFailed sync.Map
 	// users with a live stream starting or running, and those connected
 	watching, live sync.Map
 	liveCancel     sync.Map // user id to context.CancelFunc

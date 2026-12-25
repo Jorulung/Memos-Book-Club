@@ -306,7 +306,7 @@ func (s *Server) handleBook(w http.ResponseWriter, r *http.Request) {
 		back = u.RequestURI()
 	}
 	s.render(w, r, "book", pageData{Title: b.Title, Data: map[string]any{
-		"Back": back, "Synopsis": s.synopsis(r.Context(), b),
+		"Back": back, "Info": s.bookInfo(s.lookupCtx(r), b),
 		"Book": b, "Statuses": books.Statuses, "Ratings": []int{1, 2, 3, 4, 5}, "Conflicts": conflicts, "Version": version(b),
 		"New": r.URL.Query().Get("new"), "Skip": afterAdd(r.URL.Query().Get("new"), b.ID)}})
 }

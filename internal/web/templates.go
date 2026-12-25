@@ -35,6 +35,21 @@ var cssVersion = func() string {
 	return hex.EncodeToString(h.Sum(nil)[:4])
 }()
 
+// label turns a stored value into text for people: "to-read" is "To read",
+// "SPACE" is "Space". Longer messages only get a capital first letter.
+func label(s string) string {
+	if s == "" {
+		return ""
+	}
+	if s == strings.ToUpper(s) {
+		s = strings.ToLower(s)
+	}
+	if s == "to-read" {
+		s = "to read"
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
 var templateFuncs = template.FuncMap{
 	"coverHash": coverHash,
 	"stars": func(n int) string {
@@ -42,6 +57,7 @@ var templateFuncs = template.FuncMap{
 		return strings.Repeat("★", n) + strings.Repeat("☆", 5-n)
 	},
 	"lower":      strings.ToLower,
+	"label":      label,
 	"cssVersion": func() string { return cssVersion },
 	// spaceID and username drop the resource prefix Memos puts on names.
 	"spaceID":  func(name string) string { return strings.TrimPrefix(name, "spaces/") },

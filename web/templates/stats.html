@@ -6,7 +6,7 @@
   <p>Average rating: <strong>{{if .Rated}}{{printf "%.1f" .AvgRating}} of 5{{else}}no ratings yet{{end}}</strong></p>
   <p>Average days to finish: <strong>{{if .Timed}}{{printf "%.0f" .AvgDays}}{{else}}add start and finish dates{{end}}</strong></p>
 </div>
-<div class="card"><h2>By status</h2>{{range .Status}}<p class="bar"><span>{{.Label}}</span><meter max="{{$.Data.Max}}" value="{{.Count}}"></meter><span>{{.Count}}</span></p>{{end}}</div>
+<div class="card"><h2>By status</h2>{{range .Status}}<p class="bar"><span>{{label .Label}}</span><meter max="{{$.Data.Max}}" value="{{.Count}}"></meter><span>{{.Count}}</span></p>{{end}}</div>
 <div class="card"><h2>Finished per year</h2>{{range .Years}}<p class="bar"><span>{{.Label}}</span><meter max="{{$.Data.Max}}" value="{{.Count}}"></meter><span>{{.Count}}</span></p>{{else}}<p class="muted">No finished books yet.</p>{{end}}</div>
 <div class="card"><h2>Finished per month</h2>{{range .Months}}<p class="bar"><span>{{.Label}}</span><meter max="{{$.Data.Max}}" value="{{.Count}}"></meter><span>{{.Count}}</span></p>{{else}}<p class="muted">No finished books yet.</p>{{end}}</div>
 {{end}}

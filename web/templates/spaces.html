@@ -6,7 +6,7 @@
   {{range .Spaces}}
   <li>
     <a class="button" href="/spaces/{{spaceID .Name}}">{{.Title}}</a>
-    {{if eq .Name $.Data.Current}}<span class="badge">selected</span>{{end}}
+    {{if eq .Name $.Data.Current}}<span class="badge">Selected</span>{{end}}
     {{if .Description}}<span class="muted">— {{.Description}}</span>{{end}}
   </li>
   {{end}}

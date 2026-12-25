@@ -10,7 +10,7 @@ import (
 	"memos-book-club/internal/books"
 )
 
-var themes = []string{"System", "Light", "Dark", "Paper"}
+var themes = []string{"system", "light", "dark", "paper"}
 
 // theme is a per-device choice kept in a cookie. "" follows the system.
 func theme(r *http.Request) string {
@@ -22,7 +22,7 @@ func theme(r *http.Request) string {
 }
 
 var (
-	visibilities = []string{"Space", "Private", "Protected", "Public"}
+	visibilities = []string{"SPACE", "PRIVATE", "PROTECTED", "PUBLIC"}
 	syncChoices  = []int{5, 15, 30, 60, 0} // minutes; 0 is off
 )
 

@@ -11,7 +11,7 @@
 <div class="card">
   <p><strong>{{.Book.Title}}</strong><br><span class="muted">{{.Book.Authors}}{{if .Book.Year}} · {{.Book.Year}}{{end}}</span></p>
   {{with .Have}}
-  <p>{{if eq .Status "to-read"}}On your want list{{else}}Already in your library ({{.Status}}){{end}}</p>
+  <p>{{if eq .Status "to-read"}}On your want list{{else}}Already in your library ({{label .Status}}){{end}}</p>
   <div class="actions"><a class="button" href="/books/{{.ID}}">Open</a>
     <form method="post" action="/books/{{.ID}}/quick">
       <input type="hidden" name="_token" value="{{$.CSRFToken}}"><input type="hidden" name="back" value="{{$.Data.Back}}">
@@ -30,13 +30,13 @@
 {{end}}
 <form method="get" action="/want" class="card">
   <label>Filter your list <input name="find" value="{{.Data.Q}}"></label>
-  <label>Sort by <select name="sort">{{range .Data.Sorts}}<option{{if eq . $.Data.Sort}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Sort by <select name="sort">{{range .Data.Sorts}}<option value="{{.}}"{{if eq . $.Data.Sort}} selected{{end}}>{{label .}}</option>{{end}}</select></label>
   <label><input type="checkbox" name="hide" value="1"{{if .Data.Hide}} checked{{end}}> Hide owned</label>
   <button class="button">Apply</button>
 </form>
 {{range .Data.Books}}
 <details class="card">
-  <summary><strong>{{.Title}}</strong>{{if .Owned}} <span class="badge">owned</span>{{end}}<br>
+  <summary><strong>{{.Title}}</strong>{{if .Owned}} <span class="badge">Owned</span>{{end}}<br>
     <span class="muted">{{.Authors}}{{if .Year}} · {{.Year}}{{end}}</span> {{with .ISBN}}<code>{{.}}</code>{{end}}</summary>
   <div class="book">{{template "cover" .}}<p class="notes">{{or .Notes "No notes."}}</p></div>
   <div class="actions">

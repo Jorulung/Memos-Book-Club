@@ -1,5 +1,5 @@
 {{define "content"}}
-<h1>{{.Data.Space.Title}}{{if .Data.Selected}} <span class="badge">selected</span>{{end}}</h1>
+<h1>{{.Data.Space.Title}}{{if .Data.Selected}} <span class="badge">Selected</span>{{end}}</h1>
 {{if not .Data.Selected}}
 <form method="post" action="/spaces/{{spaceID .Data.Space.Name}}/select">
   <input type="hidden" name="_token" value="{{.CSRFToken}}">
@@ -31,7 +31,7 @@
   {{else}}
   <ul class="space-list">
     {{range .Data.Members}}
-    <li>{{username .User}} <span class="badge">{{if eq .Role "ADMIN"}}admin{{else}}member{{end}}</span></li>
+    <li>{{username .User}} <span class="badge">{{if eq .Role "ADMIN"}}Admin{{else}}Member{{end}}</span></li>
     {{end}}
   </ul>
   {{end}}

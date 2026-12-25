@@ -2,10 +2,13 @@
 {{$b := .Data.Book}}
 <a class="button ghost" href="{{.Data.Back}}">← Back</a>
 <div class="detail">
-<div class="detail-cover">{{if coverHash $b.CoverURL}}{{template "cover" $b}}{{else}}<span class="cover blank" aria-hidden="true">{{$b.Title}}</span>{{end}}</div>
-<div class="detail-main">
+<div class="detail-cover">
 <h1>{{$b.Title}}</h1>
-<p class="muted">{{$b.Authors}}{{if $b.Year}} · {{$b.Year}}{{end}}{{if $b.ISBN}} · ISBN {{$b.ISBN}}{{end}}<br>Memos: {{$b.SyncState}}</p>
+{{with .Data.Info.English}}<p class="english" lang="en">{{.}}</p>{{end}}
+<p class="muted">{{$b.Authors}}{{if $b.Year}} · {{$b.Year}}{{end}}{{if $b.ISBN}} · ISBN {{$b.ISBN}}{{end}}</p>
+{{if coverHash $b.CoverURL}}{{template "cover" $b}}{{else}}<span class="cover blank" aria-hidden="true">{{$b.Title}}</span>{{end}}</div>
+<div class="detail-main">
+<p class="muted">Memos: {{label $b.SyncState}}</p>
 {{if .Data.Skip}}
 <p class="card" role="status"><strong>Added.</strong> Set the status, rating and anything else, or skip.</p>
 {{else}}
@@ -45,9 +48,9 @@
 <form method="post" action="/books/{{$b.ID}}" class="card">
   <input type="hidden" name="version" value="{{.Data.Version}}">
   <input type="hidden" name="_token" value="{{.CSRFToken}}">
-  <label>Status <select name="status">{{range .Data.Statuses}}<option{{if eq . $b.Status}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Status <select name="status">{{range .Data.Statuses}}<option value="{{.}}"{{if eq . $b.Status}} selected{{end}}>{{label .}}</option>{{end}}</select></label>
   <label><input type="checkbox" name="owned"{{if $b.Owned}} checked{{end}}> Owned</label>
-  <label>Rating <select name="rating"><option value="">none</option>{{range .Data.Ratings}}<option value="{{.}}"{{if eq . $b.Rating}} selected{{end}}>{{.}} ★</option>{{end}}</select></label>
+  <label>Rating <select name="rating"><option value="">None</option>{{range .Data.Ratings}}<option value="{{.}}"{{if eq . $b.Rating}} selected{{end}}>{{.}} ★</option>{{end}}</select></label>
   <label>Started <input type="date" name="started_on" value="{{$b.StartedOn}}"></label>
   <label>Finished <input type="date" name="finished_on" value="{{$b.FinishedOn}}"></label>
   <label>Notes (space members may see these) <textarea name="notes" rows="6">{{$b.Notes}}</textarea></label>
@@ -64,6 +67,6 @@
 </form>
 {{end}}
 </div>
-{{with .Data.Synopsis}}<p class="synopsis">{{.}}</p>{{end}}
+{{with .Data.Info.Synopsis}}<p class="synopsis">{{.}}</p>{{end}}
 </div>
 {{end}}

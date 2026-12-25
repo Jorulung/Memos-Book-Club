@@ -20,7 +20,7 @@
     <span class="item-text"><strong>{{.Title}}</strong>
       <span class="muted">{{.Authors}}</span>
       {{if .Rating}}<span class="stars" role="img" aria-label="Rated {{.Rating}} out of 5">{{stars .Rating}}</span>{{end}}
-      {{if ne .SyncState "synced"}}<span class="muted">{{.SyncState}}</span>{{end}}</span>
+      {{if ne .SyncState "synced"}}<span class="muted">{{label .SyncState}}</span>{{end}}</span>
   </a>
   <details class="menu dropdown"><summary class="button ghost" aria-label="Actions for {{.Title}}">⋯</summary>
     <div class="dropdown-panel">
