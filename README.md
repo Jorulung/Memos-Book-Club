@@ -4,12 +4,41 @@ Self-hosted book tracking that keeps each book as a memo in [Memos](https://gith
 
 ## Screenshots
 
-![Library grid showing book covers](docs/screenshots/library.png)
+### Library grid
 
-| Book page | Stats |
+| Paper | Dark |
 | --- | --- |
-| ![Book page with cover and synopsis](docs/screenshots/book.png) | ![Reading statistics](docs/screenshots/stats.png) |
+| ![Library grid, paper theme](docs/screenshots/library-grid-paper.png) | ![Library grid, dark theme](docs/screenshots/library-grid-dark.png) |
 
+### Library list
+
+| Paper | Dark |
+| --- | --- |
+| ![Library list, paper theme](docs/screenshots/library-list-paper.png) | ![Library list, dark theme](docs/screenshots/library-list-dark.png) |
+
+### Book page
+
+| Paper | Dark |
+| --- | --- |
+| ![Book page, paper theme](docs/screenshots/book-paper.png) | ![Book page, dark theme](docs/screenshots/book-dark.png) |
+
+### Add a book
+
+| Paper | Dark |
+| --- | --- |
+| ![Add a book, paper theme](docs/screenshots/add-paper.png) | ![Add a book, dark theme](docs/screenshots/add-dark.png) |
+
+### Stats
+
+| Paper | Dark |
+| --- | --- |
+| ![Stats, paper theme](docs/screenshots/stats-paper.png) | ![Stats, dark theme](docs/screenshots/stats-dark.png) |
+
+### Settings
+
+| Paper | Dark |
+| --- | --- |
+| ![Settings, paper theme](docs/screenshots/settings-paper.png) | ![Settings, dark theme](docs/screenshots/settings-dark.png) |
 
 ## About this project
 
