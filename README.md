@@ -2,6 +2,15 @@
 
 Self-hosted book tracking that keeps each book as a memo in [Memos](https://github.com/usememos/memos).
 
+## Screenshots
+
+![Library grid showing book covers](docs/screenshots/library.png)
+
+| Book page | Stats |
+| --- | --- |
+| ![Book page with cover and synopsis](docs/screenshots/book.png) | ![Reading statistics](docs/screenshots/stats.png) |
+
+
 ## About this project
 
 This is more of a passion project than anything else. It was made with AI, so check the code yourself
@@ -19,25 +28,9 @@ before trusting it with anything important.
 - **Browse** your library as a grid or list, with tabs, search and sorting, plus a "Want to Read" list
 - **Sync both ways** with Memos. If the same field changed in both places, you choose which to keep
 - **Import** a Goodreads export, and **export** your library as CSV
+- **Book pages** show the cover, a synopsis (in English where available) and an English title where it differs
 - **See stats:** books finished per month and year, average rating and average days to finish
 - Light, dark and paper themes
-
-## Make a separate Memos account first
-
-**Create a new Memos account just for Book Club and sign in with that, not your main account.**
-
-The app holds an access token that can do anything that account can do, including reading and deleting
-its memos. A separate account limits the damage if something goes wrong. Do not use an admin account.
-
-To see the books from your main account:
-
-1. Sign in to Book Club with the new account and create a space (for example "Books").
-2. In Memos, signed in as the new account, open Settings, then Spaces, and invite your main account.
-3. Sign in to Memos with your main account and accept the invitation.
-4. Keep the visibility at `SPACE`, the default. With `PRIVATE`, your main account cannot see the books.
-
-Edit book memos from the app, or in Memos while signed in as the Book Club account. The app only
-imports memos written by the account it is signed in with.
 
 ## Requirements
 
@@ -46,6 +39,8 @@ imports memos written by the account it is signed in with.
 - HTTPS for the camera scanner (`localhost` also works)
 
 ## Install
+
+**Before signing in, [make a separate Memos account](#make-a-separate-memos-account-first).**
 
 ```sh
 git clone https://github.com/Jorulung/Memos-Book-Club.git memos-book-club
@@ -81,6 +76,8 @@ bundled default was `http://memos:5230`) before the first start, so accounts and
 
 ## Install with Portainer
 
+**Before signing in, [make a separate Memos account](#make-a-separate-memos-account-first).**
+
 This uses the published image, so there is nothing to build.
 
 1. In Portainer, choose **Stacks**, then **Add stack**, then **Web editor**.
@@ -91,6 +88,23 @@ This uses the published image, so there is nothing to build.
 
 The stack includes Memos. If you already run it, delete the `memos` service and the `memos-data` volume
 from the file and enter your server's address when you sign in. To update, use **Update the stack** with image re-pulling turned on.
+
+## Make a separate Memos account first
+
+**Create a new Memos account just for Book Club and sign in with that, not your main account.**
+
+The app holds an access token that can do anything that account can do, including reading and deleting
+its memos. A separate account limits the damage if something goes wrong. Do not use an admin account.
+
+To see the books from your main account:
+
+1. Sign in to Book Club with the new account and create a space (for example "Books").
+2. In Memos, signed in as the new account, open Settings, then Spaces, and invite your main account.
+3. Sign in to Memos with your main account and accept the invitation.
+4. Keep the visibility at `SPACE`, the default. With `PRIVATE`, your main account cannot see the books.
+
+Edit book memos from the app, or in Memos while signed in as the Book Club account. The app only
+imports memos written by the account it is signed in with.
 
 ## First run
 
@@ -125,7 +139,7 @@ Set these in `.env`.
 | `COMPOSE_PROFILES` | no | `with-memos` also starts Memos |
 | `COOKIE_SECURE` | no | Empty: detected from each request. `true` requires HTTPS |
 | `TRUSTED_PROXY_CIDRS` | no | Your reverse proxy's address, so the app can tell that visitors use HTTPS |
-| `GOOGLE_BOOKS_KEY` | no | API key for the Google Books fallback search |
+| `GOOGLE_BOOKS_KEY` | no | API key for Google Books (fallback search and synopses) |
 
 ### In the app
 
@@ -140,6 +154,7 @@ The **Settings** page has:
 ## Privacy
 
 Book searches are sent to [Open Library](https://openlibrary.org), with Google Books as a fallback.
+Opening a book page may send its title and author or ISBN to both, to fetch a synopsis.
 Covers come from Open Library and the Internet Archive. Barcode images are decoded in your browser and
 are not uploaded. Book memos include your notes, so anyone who can see the memo can read them.
 
