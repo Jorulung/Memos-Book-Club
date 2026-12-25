@@ -8,13 +8,13 @@ Self-hosted book tracking that keeps each book as a memo in [Memos](https://gith
 
 | Paper | Dark |
 | --- | --- |
-| ![Library grid, paper theme](docs/screenshots/library-grid-paper.png) | ![Library grid, dark theme](docs/screenshots/library-grid-dark.png) |
+| ![Library grid, paper theme](docs/screenshots/library-paper-grid.png) | ![Library grid, dark theme](docs/screenshots/library-dark-grid.png) |
 
 ### Library list
 
 | Paper | Dark |
 | --- | --- |
-| ![Library list, paper theme](docs/screenshots/library-list-paper.png) | ![Library list, dark theme](docs/screenshots/library-list-dark.png) |
+| ![Library list, paper theme](docs/screenshots/library-paper-list.png) | ![Library list, dark theme](docs/screenshots/library-dark-list.png) |
 
 ### Book page
 
